@@ -7,7 +7,10 @@ fail() { echo "$1" >&2; fails=$((fails+1)); }
 aptconf=$(apt-config dump)
 for line in 'APT::Get::Assume-Yes "true";' 'APT::Get::AutomaticRemove "0";' 'APT::Get::HideAutoRemove "1";' \
             'DPkg::Options:: "--force-confdef";' 'DPkg::Options:: "--force-confold";' \
-            'DPkg::Options:: "--force-unsafe-io";' 'Acquire::GzipIndexes "true";'; do
+            'DPkg::Options:: "--force-unsafe-io";' 'Acquire::GzipIndexes "true";' \
+            'APT::Get::Always-Include-Phased-Updates "true";' 'Acquire::Retries "1";' \
+            'Acquire::http::Timeout "15";' 'Acquire::https::No-Cache "true";' 'Acquire::BrokenProxy "true";' \
+            'Acquire::IndexTargets::deb::DEP-11::DefaultEnabled "false";'; do
   grep -qixF "$line" <<<"$aptconf" || fail "apt config missing: $line"
 done
 # docker-clean is gone, so apt keeps downloaded .debs (cacheable /var/cache/apt/archives).
@@ -74,5 +77,15 @@ echo "ok: containers registries.conf"
 [ "$(stat -c '%u' /usr/local/lib/node_modules)" = 1001 ] || fail "/usr/local/lib/node_modules not owned by runner"
 echo "ok: /usr/local/bin 0777, systemctl shim root 0755"
 
+# /opt and /usr/share are writable by any user (non-recursive), as configure-system.sh.
+for d in /opt /usr/share; do
+  [ "$(stat -c '%U %a' "$d")" = "root 777" ] || fail "$d: $(stat -c '%U %a' "$d")"
+done
+# nofile/stack limits through pam_limits, as configure-limits.sh.
+grep -qx 'session required pam_limits.so' /etc/pam.d/common-session || fail "pam_limits not in common-session"
+grep -qx '\* hard nofile 65536' /etc/security/limits.conf || fail "limits.conf lacks nofile 65536"
+grep -qx '\* hard stack 16384' /etc/security/limits.conf || fail "limits.conf lacks stack 16384"
+echo "ok: /opt and /usr/share 0777, pam_limits nofile/stack"
+
 [ "$fails" -eq 0 ] || { echo "SMOKE FAILURES (system): $fails" >&2; exit 1; }
-echo "OK: system config (apt/dpkg, package lists, /etc/environment, locale, registries, /usr/local/bin)"
+echo "OK: system config (apt/dpkg, package lists, /etc/environment, locale, registries, permissions, limits)"

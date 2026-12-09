@@ -1107,7 +1107,14 @@ ENV ImageVersion=${IMAGE_VERSION} \
 # - /etc/environment mirrors the image ENV, so sudo and login sessions get it through pam_env. It is an
 #   allowlist of the names declared with ENV in this Dockerfile (comment lines dropped first, as BuildKit
 #   does inside continuations), because a RUN also sees build ARGs and builder-injected variables
-#   (proxies, OTEL_*/TRACEPARENT tracing), none of which belong in the image.
+#   (proxies, OTEL_*/TRACEPARENT tracing), none of which belong in the image;
+# - the runtime apt client settings of configure-apt.sh (phased updates included, no proxy caching or
+#   pipelining, 1 retry with 15s timeouts, no DEP-11 metadata) are written only after the last build
+#   `apt-get update`, so they change workflow behaviour, not the build;
+# - nofile/stack limits and pam_limits as configure-limits.sh (they apply to sudo/login sessions; the
+#   container's own ulimits come from the runtime);
+# - /opt and /usr/share writable by any user, as configure-system.sh, but not recursively: the trees
+#   installed into them keep their owners and modes.
 RUN --mount=type=bind,source=Dockerfile,target=/tmp/Dockerfile \
     find /etc/apt/sources.list.d -mindepth 1 ! -name ubuntu.sources -delete \
     && rm -f /etc/cron.daily/google-chrome* /etc/cron.daily/microsoft-edge* \
@@ -1126,7 +1133,14 @@ env = {k: os.environ[k] for k in names}; \
 bad = [k for k, v in env.items() if "\n" in v or v[:1] in (chr(34), chr(39)) or v.endswith(chr(92))]; \
 assert not bad, bad; \
 print("".join(k + "=" + v + "\n" for k, v in sorted(env.items())), end="")' > /etc/environment \
-    && chmod 0644 /etc/environment
+    && chmod 0644 /etc/environment \
+    && printf 'Acquire::Retries "1";\nAcquire::http::Timeout "15";\nAcquire::https::Timeout "15";\n' > /etc/apt/apt.conf.d/zz-retries \
+    && printf 'APT::Get::Always-Include-Phased-Updates "true";\n' > /etc/apt/apt.conf.d/99-phased-updates \
+    && printf 'Acquire::IndexTargets::deb::DEP-11::DefaultEnabled "false";\n' > /etc/apt/apt.conf.d/90-index-targets \
+    && printf 'Acquire::http::Pipeline-Depth 0;\nAcquire::http::No-Cache true;\nAcquire::https::Pipeline-Depth 0;\nAcquire::https::No-Cache true;\nAcquire::BrokenProxy true;\n' > /etc/apt/apt.conf.d/99bad_proxy \
+    && printf 'session required pam_limits.so\n' | tee -a /etc/pam.d/common-session >> /etc/pam.d/common-session-noninteractive \
+    && printf '* soft nofile 65536\n* hard nofile 65536\n* soft stack 16384\n* hard stack 16384\n' >> /etc/security/limits.conf \
+    && chmod 0777 /opt /usr/share
 
 USER 1001
 

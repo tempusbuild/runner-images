@@ -149,6 +149,9 @@ done
 # Ruby (system default on PATH, parity with GitHub-hosted ubuntu-24.04).
 grep -q 'ruby 3.2' <<< "$(ruby --version)" || { echo "ruby != 3.2: $(ruby --version)" >&2; fails=$((fails+1)); }
 echo "ok: ruby $(ruby --version)"
+# ruby-full brings ri, and the unversioned gfortran metapackage provides `gfortran` (as GitHub's ubuntu-24.04).
+command -v ri >/dev/null || { echo "MISSING ri (ruby-full)" >&2; fails=$((fails+1)); }
+command -v gfortran >/dev/null || { echo "MISSING unversioned gfortran" >&2; fails=$((fails+1)); }
 
 swift --version >/dev/null 2>&1 || { echo "swift fails to run" >&2; fails=$((fails+1)); }
 grep -q '1.13' <<< "$(julia --version)" || { echo "julia != 1.13: $(julia --version)" >&2; fails=$((fails+1)); }

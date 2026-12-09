@@ -67,6 +67,10 @@ Included:
   (on `PATH`) as on GitHub's ubuntu-24.04 image — both writable by `runner`, so `pipx install` needs no `sudo`;
 - `/etc/pip.conf` sets `break-system-packages = true` (as GitHub's ubuntu-24.04 image), so `pip install` into the
   system `python3` works — see the PEP 668 note below;
+- system settings as GitHub's ubuntu-24.04 image: apt includes phased updates, never pipelines or
+  caches through a proxy and retries once with 15 s timeouts; `pam_limits` with `nofile 65536` /
+  `stack 16384` for sudo and login sessions; `/opt` and `/usr/share` writable by any user (the
+  directories themselves, not their contents);
 - toolcache Python 3.10 / 3.11 / 3.12 / 3.13 / 3.14 / 3.15 → `setup-python` resolves offline (cache hit);
 - toolcache Go 1.25 / 1.26 / 1.27 → `actions/setup-go` resolves offline (cache hit), with
   `GOROOT_1_25_X64` / `GOROOT_1_26_X64` / `GOROOT_1_27_X64` set as on GitHub's ubuntu-24.04 image. The
