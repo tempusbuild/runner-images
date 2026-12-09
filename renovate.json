@@ -56,6 +56,11 @@
       "dependencyDashboardApproval": true
     },
     {
+      "description": "npm stays on 11.x: npm 12 blocks dependency lifecycle scripts and git/tarball dependencies by default, which breaks installs that work on GitHub-hosted ubuntu-24.04 (npm 10).",
+      "matchDepNames": ["npm"],
+      "allowedVersions": "<12"
+    },
+    {
       "description": "NODE_MAJOR: LTS (even) majors only.",
       "matchDepNames": ["node"],
       "allowedVersions": "/^\\d*[02468]$/"
@@ -67,7 +72,7 @@
       "enabled": false
     },
     {
-      "description": "Helm stays on the 3.x line (parity with ubuntu-latest; v4 is a breaking major).",
+      "description": "Helm stays on the 3.x line (parity with GitHub-hosted ubuntu-24.04; v4 is a breaking major).",
       "matchDepNames": ["helm/helm"],
       "allowedVersions": "<4"
     },
@@ -77,12 +82,12 @@
       "allowedVersions": ">=2 <3"
     },
     {
-      "description": "PHPUnit stays on the 8.x line (parity with ubuntu-latest).",
+      "description": "PHPUnit stays on the 8.x line (parity with GitHub-hosted ubuntu-24.04).",
       "matchDepNames": ["sebastianbergmann/phpunit"],
       "allowedVersions": "<9"
     },
     {
-      "description": "Lerna stays on the 10.x line (parity with ubuntu-latest; v11 is a breaking major).",
+      "description": "Lerna stays on the 10.x line (parity with GitHub-hosted ubuntu-24.04; v11 is a breaking major).",
       "matchDepNames": ["lerna"],
       "allowedVersions": "<11"
     }
@@ -189,6 +194,15 @@
       ],
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker"
+    },
+    {
+      "description": "cosign-release input of sigstore/cosign-installer in workflows (the cosign binary the installer fetches).",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/.*\\.ya?ml$/"],
+      "matchStrings": ["cosign-release: (?<currentValue>v\\d+\\.\\d+\\.\\d+)"],
+      "depNameTemplate": "sigstore/cosign",
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "semver"
     },
     {
       "description": "Pinned hadolint image in the .pre-commit-config docker_image hook.",
@@ -449,7 +463,7 @@
       "versioningTemplate": "semver"
     },
     {
-      "description": "ARG YARN_VERSION → npm 'yarn' (1.x classic, as on ubuntu-latest).",
+      "description": "ARG YARN_VERSION → npm 'yarn' (1.x classic, as on GitHub-hosted ubuntu-24.04).",
       "customType": "regex",
       "managerFilePatterns": ["/(^|/)Dockerfile$/"],
       "matchStrings": ["ARG YARN_VERSION=(?<currentValue>\\d+\\.\\d+\\.\\d+)"],

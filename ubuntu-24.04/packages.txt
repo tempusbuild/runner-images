@@ -17,6 +17,7 @@ sqlite3
 gnupg
 gnupg2
 sudo
+systemd-coredump
 podman
 buildah
 skopeo
@@ -35,6 +36,7 @@ gfortran-13
 gcc-14
 g++-14
 gfortran-14
+gfortran
 clang
 clang-16
 clang-17
@@ -57,6 +59,7 @@ python3-venv
 python3-dev
 ruby
 ruby-dev
+ruby-full
 libffi-dev
 libyaml-dev
 libicu74

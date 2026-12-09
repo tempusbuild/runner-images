@@ -1,66 +1,74 @@
-# syntax=docker/dockerfile:1@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 # Ubuntu 24.04 runner image for ARC gha-runner-scale-set (label tempus-ubuntu-24.04-4core):
 # runner-agent + base CI toolchain.
 # Base pinned by digest; bump on weekly rebuild via `docker buildx imagetools inspect`.
-FROM ubuntu:24.04@sha256:534baea6a22c03a63003dbc8dbe78fe34bc0d7e595d9a9dc9834884ff530eb55
+FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
 
-ARG RUNNER_VERSION=2.338.0
+ARG RUNNER_VERSION=2.338.2
 # SHA256 of the linux-x64 runner tarball (from release notes); recompute on version bump. x64-only.
-ARG RUNNER_SHA256=af4b794c1bc41d73d40535e3fe092a39f9679cd8d965954c2aca25a05ca41d32
-# Action archive cache (parity with ubuntu-latest install-actions-cache.sh): prebundled tarballs of
+ARG RUNNER_SHA256=baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40
+# Action archive cache (parity with GitHub-hosted ubuntu-24.04 install-actions-cache.sh): prebundled tarballs of
 # common actions the runner resolves offline. Pinned tarball + SHA256 (recompute on bump). ~273 MB.
-ARG ACTION_ARCHIVE_CACHE_VERSION=1.0.58
-ARG ACTION_ARCHIVE_CACHE_SHA256=f5e80269a8357e3509a7e1c5eb146c5743fb02b3b569e96c967bf6606f0ddbf1
+ARG ACTION_ARCHIVE_CACHE_VERSION=1.0.60
+ARG ACTION_ARCHIVE_CACHE_SHA256=bb91db696916cd1a675d3626481e59688f4a9b006a62f57250c88c96d8c4537e
 ARG NODE_MAJOR=22
-# Fresh npm: npm's bundled deps from NodeSource pull in CVEs.
-ARG NPM_VERSION=11.21.0
+# npm 11, not the npm 10 that Node 22 bundles (GitHub's ubuntu-24.04): 10.9.9 is the last 10.x and its bundled
+# deps carry fixed HIGH CVEs. Held below 12, which blocks dependency install scripts by default.
+ARG NPM_VERSION=11.21.3
 ARG TARGETARCH=amd64
-# libicu70 from the jammy pool (as ubuntu-latest's configure-dpkg.sh) for prebuilt binaries linked
-# against ICU 70; SHA512 is the one ubuntu-latest pins.
+# libicu70 from the jammy pool (as GitHub's ubuntu-24.04 configure-dpkg.sh) for prebuilt binaries linked
+# against ICU 70; SHA512 is the one GitHub's ubuntu-24.04 pins.
 ARG LIBICU70_SHA512=a6315482d93606e375c272718d2458870b95e4ed4b672ea8640cf7bc2d2c2f41aea13b798b1e417e1ffc472a90c6aad150d3d293aa9bddec48e39106e4042807
 
 # Python toolcache (matches setup-python: same actions/python-versions builds, offline cache hit).
 # Exact patches and their SHA256 are pinned (the manifest publishes no hashes) — verify on bump.
 ARG PYTHON_310=3.10.22
-ARG PYTHON_311=3.11.17
-ARG PYTHON_312=3.12.15
-ARG PYTHON_313=3.13.16
-ARG PYTHON_314=3.14.8
+ARG PYTHON_311=3.11.18
+ARG PYTHON_312=3.12.16
+ARG PYTHON_313=3.13.18
+ARG PYTHON_314=3.14.11
+ARG PYTHON_315=3.15.3
 ARG PYTHON_310_SHA256=4c96c0e9380150d436c38be322bafa04a5632db7eb2def147b7553ed7e88fd16
-ARG PYTHON_311_SHA256=ae713815fe406a06f1691856f697a0b1e58b3e986f44e62f0cd0bca2424f1aac
-ARG PYTHON_312_SHA256=fcb672b0437c2d8df5565b7cc250b2b0d7455e2b8d6a4a107cfa6f2efe4f7ed8
-ARG PYTHON_313_SHA256=d6f5f504043400592e9dcf368ba262c64d998608646cc22281b5a75beecbc872
-ARG PYTHON_314_SHA256=fa74abc70a55c10f6631967784878704eef81bbde9b8ec27469534f6ba997cb3
+ARG PYTHON_311_SHA256=099ef30fc27f0d7067a67be5a5fb7fd66154cfa1e4186c88f71c3a3070c81abc
+ARG PYTHON_312_SHA256=dec61ed20cd3e71143f1642ef9966945dea8ae4f3e96b306205a710da4f2191a
+ARG PYTHON_313_SHA256=683005a1465d94d40045f6a1a6eb316885b5f08d3360f7922b44ef58a14a9eed
+ARG PYTHON_314_SHA256=ded22299dc644bb22b77e27ab224515d19b8488b8bae5693b1504c1fe0926636
+ARG PYTHON_315_SHA256=8a3c072dac09429d2fb119d6444cb1bc337c8eb616ddac9777cb668af09464db
 # 3.10/3.11 bundle an old setuptools with vulnerable vendored copies (CVE-2026-23949/-24049) —
 # upgrade to the fixed version rather than ignoring (3.12+ bundle no setuptools, PEP 632).
-ARG SETUPTOOLS_VERSION=83.0.0
+ARG SETUPTOOLS_VERSION=84.2.1
 
-# Go toolcache (matches setup-go: offline cache hit, no runtime download per run). We bake only
-# supported minors (Go patches only the last 2): patch-current 1.25/1.26. EOL minors (1.22-1.24)
-# are deliberately not baked — EOL Go is unpatched and its stdlib CVEs are unfixable in the image;
-# anyone needing them installs via setup-go from the network. SHA256 from go.dev/dl JSON
+# Go toolcache (matches setup-go: offline cache hit, no runtime download per run): 1.26/1.27
+# patch-current, plus 1.25 at its final patch. 1.25 is EOL but stays, with its stdlib CVEs accepted,
+# while GitHub's ubuntu-24.04 image still caches it; drop it when GitHub does. Older minors (1.22-1.24)
+# are not baked — EOL Go is unpatched and its stdlib CVEs are unfixable in the image; anyone needing
+# them installs via setup-go from the network. SHA256 from go.dev/dl JSON
 # (files[].sha256 field). Recompute on bump (go.dev/dl/?mode=json&include=all).
 ARG GO_125=1.25.14
-ARG GO_126=1.26.8
+ARG GO_126=1.26.12
+ARG GO_127=1.27.5
 ARG GO_125_SHA256=a21ae5633a269bcd7e90cf767e48225633795e99d831742cbf3397064fee7712
-ARG GO_126_SHA256=d0f743b33e8d8945e6b1f432edd15785c70507121d6e2a723b21285eddf8b57b
+ARG GO_126_SHA256=625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f
+ARG GO_127_SHA256=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
 
 # Node.js toolcache (matches setup-node: offline cache hit). Newest patch of each cached major
-# (22, 24); SHA256 from nodejs.org SHASUMS256.txt. NODE_MAJOR above is the system Node (apt).
-ARG NODE_TC_22=22.23.3
-ARG NODE_TC_24=24.21.0
-ARG NODE_TC_22_SHA256=1084aa36196bba4c3a5e69a1ee388a6e4ff729dad09445fbcd434b28fe3c24af
-ARG NODE_TC_24_SHA256=6e1db87ef58b8819e5d5402eff1536491b18edd8eb7bee5ef7897876e88dc5ff
+# (22, 24, 26); SHA256 from nodejs.org SHASUMS256.txt. NODE_MAJOR above is the system Node (apt).
+ARG NODE_TC_22=22.23.5
+ARG NODE_TC_24=24.23.0
+ARG NODE_TC_26=26.14.0
+ARG NODE_TC_22_SHA256=c54118104acc524633b5abe106bbf44a53126ec8b4e5fa105cb92b5d7de8a1a1
+ARG NODE_TC_24_SHA256=87245483164e626bcc267117435d5642609c53df37a26cc51d9545cc9956b49a
+ARG NODE_TC_26_SHA256=a7fa9204c3f21869de0e3e6658ad8fbd119ade99de373d5791c3b72a7f34341c
 
 # Ruby toolcache (matches ruby/setup-ruby): prebuilt ruby-builder tarballs for ubuntu-24.04.
 ARG RUBY_32=3.2.11
-ARG RUBY_33=3.3.12
-ARG RUBY_34=3.4.11
-ARG RUBY_40=4.0.7
+ARG RUBY_33=3.3.14
+ARG RUBY_34=3.4.13
+ARG RUBY_40=4.0.10
 ARG RUBY_32_SHA256=1b89cf6de50def9e15701f369e526c4fbfb79abf1f7576b01eec695291d46299
-ARG RUBY_33_SHA256=3fa2d6242e105a65f694fae86e9f68d9617c827fc14d1fcf611035b9ae2cbdb8
-ARG RUBY_34_SHA256=e3d114c546332243f84755aa277ba1e1781deba686050d729d2806d3766baf25
-ARG RUBY_40_SHA256=a11b84469b76a38175bce72176f66389fc05b87a3e7545329e8685b01dcb2176
+ARG RUBY_33_SHA256=22e83e840b66c0e3c02d451d55687c71aee8fc7ce0d13f48a966f792ac3b2d5c
+ARG RUBY_34_SHA256=8e750fa27c5a8c6522a29e77b09f51dbde1853871d6e79d7f9b92419f1c6924b
+ARG RUBY_40_SHA256=1b8d7923945f7e2229e3e71af7be1a48a5e497d120e367f4e5ee15f80389b595
 
 # PyPy toolcache (matches actions/setup-pypy): dir named by the Python-compat version; PyPy build in
 # the filename. Tarball symlinks (python3 -> pypy3) are already present. Bumped manually (the
@@ -68,58 +76,58 @@ ARG RUBY_40_SHA256=a11b84469b76a38175bce72176f66389fc05b87a3e7545329e8685b01dcb2
 # extension: PyPy 8 ships .tar.gz only, older lines .tar.bz2; tar auto-detects the compression.
 ARG PYPY_39=3.9.19
 ARG PYPY_310=3.10.16
-ARG PYPY_311=3.11.16
+ARG PYPY_311=3.11.17
 ARG PYPY_39_FILE=pypy3.9-v7.3.16-linux64.tar.bz2
 ARG PYPY_310_FILE=pypy3.10-v7.3.19-linux64.tar.bz2
-ARG PYPY_311_FILE=pypy3.11-v8.0.0-linux64.tar.gz
+ARG PYPY_311_FILE=pypy3.11-v8.0.1-linux64.tar.gz
 ARG PYPY_39_SHA256=16f9c5b808c848516e742986e826b833cdbeda09ad8764e8704595adbe791b23
 ARG PYPY_310_SHA256=c73ac2cc2380ac9227fd297482bf2a3e17a80618ba46db7544d535515321ec1e
-ARG PYPY_311_SHA256=66a3657e9ddf2d62ead44d3a44b9ea2f6e7dbf28d812554cae5c982a0585bfa5
+ARG PYPY_311_SHA256=706965bcf372752ba69dafd59d860e51bc2fadbb0f8a47cec3426125d7058ceb
 
 # Rust via pinned rustup-init (not `curl | sh`): tarball by URL + SHA256 from <url>.sha256.
 # default profile = rustc+cargo+rust-std+rustfmt+clippy. Exact toolchain pin for reproducibility.
-ARG RUSTUP_VERSION=1.29.1
-ARG RUST_VERSION=1.99.0
-ARG RUSTUP_SHA256=dda7234360b7f578ca8b0ddcb80145646fa61a67c1720a5abc7051b35c9fcb71
+ARG RUSTUP_VERSION=1.29.3
+ARG RUST_VERSION=1.100.1
+ARG RUSTUP_SHA256=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
 
-# yq (mikefarah) pinned binary + SHA256 — parity with ubuntu-latest (jq comes from apt; yq does not).
-ARG YQ_VERSION=4.54.1
-ARG YQ_SHA256=8e34fc298390875de416e6a4afcb8cabeceb25d9aa8506c1a2f9353cf702ea5f
+# yq (mikefarah) pinned binary + SHA256 — parity with GitHub-hosted ubuntu-24.04 (jq comes from apt; yq does not).
+ARG YQ_VERSION=4.54.3
+ARG YQ_SHA256=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
 
-# cmake / git-lfs pinned binaries + SHA256 — version parity with ubuntu-latest (apt ships older).
-# Two cmake majors like ubuntu-latest: 3.31 is the default `cmake`, 4.x is exposed as `cmake4`.
+# cmake / git-lfs pinned binaries + SHA256 — version parity with GitHub-hosted ubuntu-24.04 (apt ships older).
+# Two cmake majors like GitHub's ubuntu-24.04 image: 3.31 is the default `cmake`, 4.x is exposed as `cmake4`.
 ARG CMAKE_VERSION=3.31.12
 ARG CMAKE_SHA256=0dc2e9a6860f06bf10bd8fadc03e35d9eeb4df46e33763a7e480e987758f385c
-ARG CMAKE4_VERSION=4.4.4
-ARG CMAKE4_SHA256=e5bb807f7728cb60cd8b27ebc97a2edb469b68655f21e844a600c3575b76f5bb
-ARG GITLFS_VERSION=3.8.0
-ARG GITLFS_SHA256=e455e00f15d9b95661b8d53498ffb0c3367962cf1ec73c31ab7369516cd6ab8d
-# pipx pinned via pip (Ubuntu's apt pipx lags behind ubuntu-latest).
+ARG CMAKE4_VERSION=4.5.1
+ARG CMAKE4_SHA256=83b71181fb62b4fe8f26067a9321448572e7a43bd04ff6c7f54a24c33698f16d
+ARG GITLFS_VERSION=3.8.1
+ARG GITLFS_SHA256=e72cf723a4a660438862282e8aecf3885fc8123e88bfcad534cf6b941a354b75
+# pipx pinned via pip (Ubuntu's apt pipx lags behind GitHub's ubuntu-24.04).
 ARG PIPX_VERSION=1.16.7
 
 # zstd built from source + SHA256 (apt zstd lags; upstream ships no prebuilt linux binary).
-ARG ZSTD_VERSION=1.5.7
-ARG ZSTD_SHA256=eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3
-# Ninja from its GitHub release (as ubuntu-latest); apt ninja-build stays for meson but is shadowed.
+ARG ZSTD_VERSION=1.6.0
+ARG ZSTD_SHA256=2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8
+# Ninja from its GitHub release (as GitHub's ubuntu-24.04 image); apt ninja-build stays for meson but is shadowed.
 ARG NINJA_VERSION=1.13.2
 ARG NINJA_SHA256=5749cbc4e668273514150a80e387a957f933c6ed3f5f11e03fb30955e2bbead6
 
-# kubectl / Helm pinned binaries + SHA256. Helm stays on 3.x (ubuntu-latest parity), not v4 (major).
-ARG KUBECTL_VERSION=1.37.1
-ARG KUBECTL_SHA256=65691ff77eb6fa44c908b77a1082c9f092c3b9733b5cefabec0d1104890e21a8
-ARG HELM_VERSION=3.22.0
-ARG HELM_SHA256=1e4ab49e429626cf6c6958d914248b78c9730803c2751b87627e171dc800e7bb
+# kubectl / Helm pinned binaries + SHA256. Helm stays on 3.x (GitHub-hosted ubuntu-24.04 parity), not v4 (major).
+ARG KUBECTL_VERSION=1.37.4
+ARG KUBECTL_SHA256=dbb78632a3ce9f64c5dbe98bf4200d3063ef67f806745cdf95caf0e1497f4ca8
+ARG HELM_VERSION=3.22.2
+ARG HELM_SHA256=ceb5ab7ba9f8e973a79c23fe68b5932dbf4f943cb2de0679aaf54e68794a9ffd
 
 # AWS CLI v2 pinned installer + SHA256. Azure CLI and Google Cloud CLI come from vendor apt repos.
-ARG AWSCLI_VERSION=2.37.10
-ARG AWSCLI_SHA256=1aaed142cb63294e41ef70431fe9c602dbb869f8a21b6b8fc9d5ffd53b5c9235
+ARG AWSCLI_VERSION=2.43.5
+ARG AWSCLI_SHA256=79708dd15abac523dbc878ee4354169651b35c3b7590794402ce9bfe01117606
 # AWS Session Manager plugin (.deb from AWS S3) — pinned version + SHA256 of the deb.
-ARG SSM_PLUGIN_VERSION=1.2.835.0
-ARG SSM_PLUGIN_SHA256=7c6dcad12518571cc7959a713e6a8ae1bdf6ed66fd9bee37dc189e39ca58ae03
+ARG SSM_PLUGIN_VERSION=1.2.896.0
+ARG SSM_PLUGIN_SHA256=53f51fcc67314a4bf85888a38a3967cd41f8d0f28a60a9469a63acf935ba713e
 # Amazon ECR Docker credential helper: release binary (apt ships an older one); SHA256 from the
 # release's .sha256 file.
-ARG ECR_HELPER_VERSION=0.12.0
-ARG ECR_HELPER_SHA256=a22ab6d59dbac777b8fb31984709461da00a4c778b6ae14c8d3729e8d5ded1a6
+ARG ECR_HELPER_VERSION=0.13.0
+ARG ECR_HELPER_SHA256=4278f07192fe63b5432dec9d0e3326b2bc11296c8954b7afec1eb1a9b198e015
 # ssh.dev.azure.com RSA host key fingerprint as published in the Azure DevOps SSH docs.
 ARG AZURE_DEVOPS_SSH_FP=SHA256:ohD8VZEXGWo6Ez8GSEJQ9WpafgLFsOfLOtGGQCQo6Og
 
@@ -127,115 +135,116 @@ ARG AZURE_DEVOPS_SSH_FP=SHA256:ohD8VZEXGWo6Ez8GSEJQ9WpafgLFsOfLOtGGQCQo6Og
 # float to match the apt browser version (fetched by version at build, like the browsers themselves).
 ARG GECKODRIVER_VERSION=0.37.1
 ARG GECKODRIVER_SHA256=e815130ea95983e162ae91843b48d3a3ce991735635fce83a647afde21e09f7e
-ARG SELENIUM_VERSION=4.50.0
-ARG SELENIUM_SHA256=4664ef41d4bf5ee78cd6264ff8dca480ef80628ca91df95ca554c4d66f7831c1
-# Chromium snapshot (as ubuntu-latest): the chromium-browser-snapshots build nearest at or below the
+ARG SELENIUM_VERSION=4.54.0
+ARG SELENIUM_SHA256=db1f7498474c00abb467116a832c0e08a99127896c0873dc414c0a0a30419c74
+# Chromium snapshot (as GitHub's ubuntu-24.04 image): the chromium-browser-snapshots build nearest at or below the
 # Chrome stable revision at pin time. Snapshot objects are immutable; SHA256 computed on the pinned
 # zip (cross-checked against the bucket's MD5). Bumped manually alongside a Chrome major.
-ARG CHROMIUM_REVISION=1697588
-ARG CHROMIUM_SHA256=b77317efe3b1fae1eb9f98b40ef4882e3769c9ff180996d4281a7cb647d5c15f
+ARG CHROMIUM_REVISION=1739867
+ARG CHROMIUM_SHA256=e3dc14d0c796c4cff0a2e67e1d2d384a5228ab7e6adb4d4822d813772e4b8b4b
 
 # DevOps tools — pinned binaries + SHA256 (Newman/Parcel via npm; Ansible/yamllint via pipx;
 # Fastlane via gem; Podman/Buildah/Skopeo from apt).
-ARG BAZELISK_VERSION=1.29.0
-ARG BAZELISK_SHA256=5a408715e932c0250d28bd84555f12edbf70117de42f9181691c736eacc4a992
+ARG BAZELISK_VERSION=1.31.0
+ARG BAZELISK_SHA256=37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1
 # Bazel version bazelisk falls back to without a .bazelversion (USE_BAZEL_FALLBACK_VERSION, as
-# ubuntu-latest) — deterministic instead of "latest at run time".
-ARG BAZEL_FALLBACK_VERSION=9.2.0
+# GitHub's ubuntu-24.04) — deterministic instead of "latest at run time".
+ARG BAZEL_FALLBACK_VERSION=9.3.3
 ARG KIND_VERSION=0.33.0
 ARG KIND_SHA256=aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
 ARG MINIKUBE_VERSION=1.39.0
 ARG MINIKUBE_SHA256=b738496da01be06bbaf80c688f57ce25acd3849fbb518155f3a88e03ef555aa4
-ARG KUSTOMIZE_VERSION=5.8.2
-ARG KUSTOMIZE_SHA256=06af0a202c2b831207d0173f9c9cdb1b30abceca0747cb3fbb72792d26055c95
-ARG PACKER_VERSION=1.16.1
-ARG PACKER_SHA256=af38a9e93e4ed1b9ca68206ae969c64c300c82a3dde46a780dfa629f0867f651
-ARG BICEP_VERSION=0.48.1
-ARG BICEP_SHA256=b09ec25a9d376c1f8e33ede6ed22b587f915ad68488d5db77a6f9541748c7f6e
-ARG AZCOPY_VERSION=10.32.8
-ARG AZCOPY_SHA256=a95277dbc265912cefdddbaf251aa99ec648cb18ba657e8788066357a9022dc3
-ARG CODEQL_VERSION=2.27.1
-ARG CODEQL_SHA256=1d380f79896ededc654c7b21fafb3360136f1aeb678ad4df4df9af3910c6b815
+ARG KUSTOMIZE_VERSION=5.8.3
+ARG KUSTOMIZE_SHA256=cb9e31198d3f63b44848bd0afc4c8efc56e6cfef9c93a4a39a211940e6decd61
+ARG PACKER_VERSION=1.16.3
+ARG PACKER_SHA256=9d625866a239583652e6ea210234abfd6416a27459cd482e5a03a845b9726d6c
+ARG BICEP_VERSION=0.49.2
+ARG BICEP_SHA256=0ab9de90c2493f206f8281bae74f9ee2d5ed3605548dab1adf41fef185e1f7c5
+ARG AZCOPY_VERSION=10.34.2
+ARG AZCOPY_SHA256=36c875841adf5122fced85a1e6d2cf7ba6ea9a44897226bd4121609b57dd16b9
+ARG CODEQL_VERSION=2.27.6
+ARG CODEQL_SHA256=89824352b54c92eaff54dfcd27cfada6cb579a4c09d6668eba01a32d5a63745d
 ARG YARN_VERSION=1.22.22
-ARG NEWMAN_VERSION=6.2.2
+ARG NEWMAN_VERSION=6.2.3
 ARG PARCEL_VERSION=2.16.4
-ARG LERNA_VERSION=10.0.1
+ARG LERNA_VERSION=10.1.3
 ARG TYPESCRIPT_VERSION=7.0.2
-ARG WEBPACK_VERSION=5.111.1
-ARG WEBPACK_CLI_VERSION=7.2.3
+ARG WEBPACK_VERSION=5.113.0
+ARG WEBPACK_CLI_VERSION=7.3.3
 ARG GRUNT_VERSION=1.6.3
 ARG GULP_VERSION=5.0.1
-ARG FASTLANE_VERSION=2.240.1
+ARG FASTLANE_VERSION=2.242.0
 ARG MULTIJSON_VERSION=1.21.2
 
 # JVM project-management tools — Maven/Gradle pinned (Ant is from apt).
-ARG MAVEN_VERSION=3.9.16
-ARG MAVEN_SHA512=831a8591fe20c8243b1dbe7d71e3244f31d1665b0804b2e825e38cbbe5ce0cafb8338851f90780735568773e0a6cd07bbec107cda0b896b008b861075358b6f6
-ARG GRADLE_VERSION=9.8.0
-ARG GRADLE_SHA256=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c
+ARG MAVEN_VERSION=3.10.2
+ARG MAVEN_SHA512=57d2db6b37e7582119137ade544557bba741b29e62109ef81539a2bdfd6d0e641fdd5d8edb014af1816d0510deac6fac8f347433b3a1aa36316ba85aa77b8119
+ARG GRADLE_VERSION=9.9.3
+ARG GRADLE_SHA256=4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b
 
 # Misc tools: Pulumi (pinned tarball), nvm (git tag), n (npm); Composer + PHPUnit (pinned phars).
-# PHP series = ubuntu-latest toolset-2404.json php.versions.
+# PHP series = GitHub's ubuntu-24.04 toolset-2404.json php.versions.
 ARG PHP_VERSION=8.3
-ARG PULUMI_VERSION=3.267.0
-ARG PULUMI_SHA256=527c1ce7c16cb38525a96d55422f221e819476e2b0743ae55c9862ad775ae10a
-# OpenTofu (MPL-2.0, OSS) — Terraform-compatible IaC; ubuntu-latest dropped Terraform (BSL), so this
+ARG PULUMI_VERSION=3.279.0
+ARG PULUMI_SHA256=4aefe85aec249a7bfe6b6e49b89563cad2405b67eae91e2e45c6b1ce735d54b0
+# OpenTofu (MPL-2.0, OSS) — Terraform-compatible IaC; GitHub's ubuntu-24.04 dropped Terraform (BSL), so this
 # is a deliberate OSS extra beyond strict parity.
-ARG OPENTOFU_VERSION=1.13.1
-ARG OPENTOFU_SHA256=8ccbc6f8ee21d2827715f3c6e08a9b3e0209b1e62057c05067ef117e047c1a80
-ARG NVM_VERSION=0.40.8
-ARG N_VERSION=10.2.0
-ARG COMPOSER_VERSION=2.10.3
-ARG COMPOSER_SHA256=7a2d379d5b8ffdaa028580ef26494c36d2feef4b178d3dd1473a4dbc5e17c8d6
-ARG PHPUNIT_VERSION=8.5.56
-ARG PHPUNIT_SHA256=765122cdaa75527967beaec77763c21eea59e908c5c751e95054f50195dd4939
+ARG OPENTOFU_VERSION=1.13.11
+ARG OPENTOFU_SHA256=3bbd03884e96daa05e11c94ae3d785ba4506d945993c636868eb9b847e3298ba
+ARG NVM_VERSION=0.41.0
+ARG N_VERSION=12.0.0
+ARG COMPOSER_VERSION=2.11.3
+ARG COMPOSER_SHA256=04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec
+ARG PHPUNIT_VERSION=8.5.57
+ARG PHPUNIT_SHA256=f9bf6e8b61bb6eaafe76412da64874421451f568a5a19cd768c32141dcbc7515
 
 # Language runtimes (Julia/Kotlin pinned binaries; PowerShell tarball; Haskell via ghcup).
-ARG JULIA_VERSION=1.13.1
-ARG JULIA_SHA256=0f2e18c8dea60a2c8711d089cd9612f7a8df394b89e5208096fe5867647e0908
-ARG KOTLIN_VERSION=2.4.20
-ARG KOTLIN_SHA256=59e9ca74c7904ef2c122b12114937673ccce68de820a663f0ed66ccf8799e0b7
-ARG POWERSHELL_VERSION=7.6.6
-ARG POWERSHELL_SHA256=ddbc4a2d113bbd46d283cfedcbcd117a70caefd7673f41f2b4e0000badf103bc
-ARG GHCUP_VERSION=0.2.6.2
-ARG GHCUP_SHA256=9ed5da5449b48043a0d17e767c05d2ef585e25a639bb934329496c6d2fad9cf8
+ARG JULIA_VERSION=1.13.4
+ARG JULIA_SHA256=cf1658f13b91facccd57d41464d7125a0e48a1d24f49062d71532d04d4ec4130
+ARG KOTLIN_VERSION=2.4.21
+ARG KOTLIN_SHA256=7cc140e76daf416a0424a5557f99afd7ca89ebd463ea1101261e3e01c33e75cd
+ARG POWERSHELL_VERSION=7.6.11
+ARG POWERSHELL_SHA256=8c0150127a24e1d2058b725d205fde9c64217934f9ff7bb1b5e14ccc68a2d798
+ARG GHCUP_VERSION=0.2.7.1
+ARG GHCUP_SHA256=d083ff040b5113d65189f2ee1e86d71ce6561c12d270cddb225a4d788a79d0cc
 # ghc/cabal/stack are installed through ghcup, so their versions are bounded by ghcup's
 # metadata catalog, not upstream GitHub releases — bump only to a ghcup-available version
-# (verified by the build). No Renovate manager for these; they track ubuntu-latest's pins.
-ARG GHC_VERSION=9.14.1
-ARG CABAL_VERSION=3.18.1.0
+# (verified by the build). No Renovate manager for these; they track GitHub's ubuntu-24.04 pins.
+ARG GHC_VERSION=9.14.2
+ARG CABAL_VERSION=3.18.2.0
 ARG STACK_VERSION=3.11.1
-ARG SWIFT_VERSION=6.4.0
-ARG SWIFT_SHA256=69f7b2b4dbce6090b6c92194b71149a057e16269093b5a9dded38afc4a05094e
+ARG SWIFT_VERSION=6.4.4
+ARG SWIFT_SHA256=d43c5cd756284117b617ffc7a2bfa262073c2777eb13c26ef5f2fc68b6e28ef6
 
 # dotnet-install.sh pinned to a commit + SHA256 (not the rolling dot.net/v1 script); it drives the
 # version-pinned SDK installs below. Bump commit + recompute SHA256 together (manual).
-ARG DOTNET_INSTALL_COMMIT=6f559c420847ded38591392dafe785ad511f39f5
+ARG DOTNET_INSTALL_COMMIT=ee83f9c42135205be4e0503bd472b6f99c9b7d51
 ARG DOTNET_INSTALL_SHA256=082f7685e156738a1b2e2ed8381a621870d4ce8e8c59278034556f05c186eb2e
 
 # Android SDK (cmdline-tools pinned + SHA256); NDK versions match the ANDROID_NDK* env below.
 # Manually bumped (no clean Renovate datasource): cmdline-tools build id, NDK/build-tools/platform.
-ARG ANDROID_CMDLINE_VERSION=11076708
-ARG ANDROID_CMDLINE_SHA256=2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258
+ARG ANDROID_CMDLINE_VERSION=17093898
+ARG ANDROID_CMDLINE_SHA256=c71a5ad028f8cd0ed744b0876beb0007f93d082a7ba3e215685bb2b6420da9d3
 ARG ANDROID_NDK_VERSION=27.3.13750724
 ARG ANDROID_NDK_28_VERSION=28.2.13676358
-ARG ANDROID_NDK_LATEST_VERSION=29.0.14206865
-# Full Android matrix (parity with ubuntu-latest): every platforms/build-tools >= the minimum is
+ARG ANDROID_NDK_29_VERSION=29.0.14206865
+ARG ANDROID_NDK_LATEST_VERSION=30.0.16248370
+# Full Android matrix (parity with GitHub-hosted ubuntu-24.04): every platforms/build-tools >= the minimum is
 # installed dynamically via sdkmanager (mirrors actions/runner-images install-android-sdk.sh), plus
 # the m2repository/play-services extras and the sdkmanager CMake builds.
 ARG ANDROID_PLATFORM_MIN=34
 ARG ANDROID_BUILD_TOOLS_MIN=34.0.0
-ARG ANDROID_CMAKE1_VERSION=3.31.5
+ARG ANDROID_CMAKE1_VERSION=3.31.6
 ARG ANDROID_CMAKE2_VERSION=4.1.2
 
 # Environment managers + AWS SAM. Homebrew/vcpkg are pinned by git tag; Miniconda/SAM by SHA256.
 # MINICONDA_VERSION is bumped manually (no Renovate datasource for its pyXXX_NN.N.N-N installer name).
-ARG HOMEBREW_VERSION=7.0.8
-ARG VCPKG_VERSION=2026.07.29
-ARG MINICONDA_VERSION=py314_26.7.1-1
-ARG MINICONDA_SHA256=e8b25b92b262499141c5bd57a98d3c008024185fa951494b9cd9b6d94e72338b
-ARG SAM_VERSION=1.166.2
-ARG SAM_SHA256=4419ea4bb4ae1c69d2d41b346f77fdcd80099ae4ba9da7278e23427d54b05420
+ARG HOMEBREW_VERSION=7.0.20
+ARG VCPKG_VERSION=2026.10.16
+ARG MINICONDA_VERSION=py314_26.9.4-1
+ARG MINICONDA_SHA256=76cf791877078e74410f64e5c2ef7da4e217fd7a433c2c3674c9d9695225c3bb
+ARG SAM_VERSION=1.174.1
+ARG SAM_SHA256=34e0117b933482f4df54667af67e47fc82b087b64392304b1481442ca6da1005
 
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
@@ -257,11 +266,12 @@ ENV DEBIAN_FRONTEND=noninteractive \
     ANDROID_NDK=/usr/local/lib/android/sdk/ndk/27.3.13750724 \
     ANDROID_NDK_HOME=/usr/local/lib/android/sdk/ndk/27.3.13750724 \
     ANDROID_NDK_ROOT=/usr/local/lib/android/sdk/ndk/27.3.13750724 \
-    ANDROID_NDK_LATEST_HOME=/usr/local/lib/android/sdk/ndk/29.0.14206865 \
+    ANDROID_NDK_LATEST_HOME=/usr/local/lib/android/sdk/ndk/30.0.16248370 \
     ACCEPT_EULA=Y \
     CHROME_BIN=/usr/bin/google-chrome \
     GOROOT_1_25_X64=/opt/hostedtoolcache/go/${GO_125}/x64 \
     GOROOT_1_26_X64=/opt/hostedtoolcache/go/${GO_126}/x64 \
+    GOROOT_1_27_X64=/opt/hostedtoolcache/go/${GO_127}/x64 \
     HOMEBREW_NO_AUTO_UPDATE=1 \
     HOMEBREW_CLEANUP_PERIODIC_FULL_DAYS=3650 \
     BOOTSTRAP_HASKELL_NONINTERACTIVE=1 \
@@ -300,17 +310,26 @@ done
 exit 1
 EOF
 
+# Build-time only: every curl retries transient network and TLS failures (one dropped connection
+# would otherwise fail a long build). Removed in the last layer, so workflows see curl's defaults.
+COPY <<'EOF' /root/.curlrc
+--retry 5
+--retry-all-errors
+--retry-delay 3
+--connect-timeout 30
+EOF
+
 # DL3008 (apt version pinning) is intentionally ignored on the Node/Docker/gh installs below: the
 # image pulls fresh security patches (weekly rebuild), pinning every version is impractical.
-# Also, as ubuntu-latest: libicu70 (pinned deb), clang 18 as the unversioned clang-format/clang-tidy/
+# Also, as GitHub's ubuntu-24.04 image: libicu70 (pinned deb), clang 18 as the unversioned clang-format/clang-tidy/
 # run-clang-tidy, and /etc/pip.conf allowing system pip installs (PEP 668 opt-out). The openssh-server
 # host keys generated by the `ssh` package are removed so no private key ships in a public image;
 # run `sudo ssh-keygen -A` before starting sshd.
-# apt/dpkg defaults match ubuntu-latest (configure-apt.sh, configure-dpkg.sh): assume yes, keep local
+# apt/dpkg defaults match GitHub's ubuntu-24.04 (configure-apt.sh, configure-dpkg.sh): assume yes, keep local
 # conffiles without prompting, skip dpkg's fsyncs (the runner is ephemeral), no autoremove hints. The
 # base packages get their pending security updates first. C.UTF-8 is built into glibc; update-locale
 # records it in /etc/default/locale, which PAM applies to sudo and login sessions. Podman searches
-# docker.io and quay.io for short image names, as on ubuntu-latest (install-container-tools.sh).
+# docker.io and quay.io for short image names, as on GitHub's ubuntu-24.04 image (install-container-tools.sh).
 COPY packages.txt /tmp/packages.txt
 RUN printf 'APT::Get::Assume-Yes "true";\n' > /etc/apt/apt.conf.d/90assumeyes \
     && printf 'Dpkg::Options {\n  "--force-confdef";\n  "--force-confold";\n  "--force-unsafe-io";\n}\n' > /etc/apt/apt.conf.d/10dpkg-options \
@@ -343,7 +362,7 @@ RUN i=0; until add-apt-repository -y ppa:git-core/ppa; do \
     && git config --system --add safe.directory '*' \
     && rm -rf /var/lib/apt/lists/*
 
-# System-wide SSH known hosts (as ubuntu-latest): github.com from GitHub's published host keys
+# System-wide SSH known hosts (as GitHub's ubuntu-24.04 image): github.com from GitHub's published host keys
 # (api.github.com/meta, not a trust-on-first-use keyscan); ssh.dev.azure.com publishes only a
 # fingerprint, so its keyscan result is accepted only if it matches the documented one.
 RUN set -euo pipefail; \
@@ -353,12 +372,12 @@ RUN set -euo pipefail; \
     until ssh-keyscan -T 10 -t rsa ssh.dev.azure.com 2>/dev/null | grep '^ssh.dev.azure.com ' > /tmp/azure.keys; do \
       i=$((i+1)); [ "$i" -lt 5 ] || exit 1; sleep 5; \
     done; \
-    ssh-keygen -lf /tmp/azure.keys | grep -qF " ${AZURE_DEVOPS_SSH_FP} "; \
+    grep -qF " ${AZURE_DEVOPS_SSH_FP} " <<< "$(ssh-keygen -lf /tmp/azure.keys)"; \
     cat /tmp/azure.keys >> /etc/ssh/ssh_known_hosts; \
     rm -f /tmp/azure.keys; \
     chmod 0644 /etc/ssh/ssh_known_hosts
 
-# PHP from the Ubuntu archive with the ubuntu-latest extension set (install-php.sh; same source, no
+# PHP from the Ubuntu archive with GitHub's ubuntu-24.04 extension set (install-php.sh; same source, no
 # third-party PPA). -dev ships php-config: setup-php on self-hosted runners reuses the preinstalled
 # PHP only when php-config reports the requested series, otherwise it reinstalls PHP on every run.
 # hadolint ignore=DL3008
@@ -376,9 +395,9 @@ RUN apt-get-update-retry \
 RUN python3 -m pip install --break-system-packages --no-cache-dir "pipx==${PIPX_VERSION}"
 
 # Node.js via the NodeSource keyring repo (not `curl | bash`); npm upgraded in place to a pinned fresh
-# version. The global prefix then moves to /usr/local (ubuntu-latest's layout) so the global npm CLIs
+# version. The global prefix then moves to /usr/local (GitHub's ubuntu-24.04 layout) so the global npm CLIs
 # below land there and `npm i -g` works as runner without sudo (ownership set with those CLIs).
-# corepack provides only pnpm: yarn is the npm-installed 1.x classic, as on ubuntu-latest.
+# corepack provides only pnpm: yarn is the npm-installed 1.x classic, as on GitHub's ubuntu-24.04 image.
 # hadolint ignore=DL3008
 RUN install -m 0755 -d /etc/apt/keyrings \
     && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key -o /etc/apt/keyrings/nodesource.asc \
@@ -397,7 +416,7 @@ RUN install -m 0755 -d /etc/apt/keyrings \
 # hadolint ignore=DL3008
 RUN install -m 0755 -d /etc/apt/keyrings \
     && curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc \
-    && gpg --show-keys --with-colons /etc/apt/keyrings/docker.asc | grep -q 9DC858229FC7DD38854AE2D88D81803C0EBFCD88 \
+    && grep -q 9DC858229FC7DD38854AE2D88D81803C0EBFCD88 <<< "$(gpg --show-keys --with-colons /etc/apt/keyrings/docker.asc)" \
     && chmod a+r /etc/apt/keyrings/docker.asc \
     && echo "deb [arch=${TARGETARCH} signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable" \
        > /etc/apt/sources.list.d/docker.list \
@@ -475,7 +494,7 @@ RUN curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64-${AWSCLI_VE
     && rm -rf /tmp/awscliv2.zip /tmp/aws /tmp/ssm.deb
 
 # Azure CLI from the Microsoft apt repo, + the azure-devops extension into a shared extension dir
-# (AZURE_EXTENSION_DIR persists to runtime) — matches ubuntu-latest's install-azure-devops-cli.sh. The
+# (AZURE_EXTENSION_DIR persists to runtime) — matches GitHub's ubuntu-24.04 install-azure-devops-cli.sh. The
 # dir is handed to runner (uid 1001) so `az extension add` works without sudo.
 ENV AZURE_EXTENSION_DIR=/opt/az/azcliextensions
 # hadolint ignore=DL3008
@@ -500,8 +519,8 @@ RUN curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg | gpg --dea
     && apt-get install -y --no-install-recommends google-cloud-cli \
     && rm -rf /var/lib/apt/lists/*
 
-# Eclipse Temurin JDKs 8/11/17/21/25 (matching ubuntu-latest) from the Adoptium apt repo; default 17.
-# The JDK trees go to runner (ubuntu-latest makes /usr/lib/jvm world-writable instead), so a job can
+# Eclipse Temurin JDKs 8/11/17/21/25 (matching GitHub's ubuntu-24.04) from the Adoptium apt repo; default 17.
+# The JDK trees go to runner (GitHub's ubuntu-24.04 makes /usr/lib/jvm world-writable instead), so a job can
 # modify a JDK without sudo. Each cacerts links to the shared /etc/ssl/certs/adoptium/cacerts, which
 # stays root-owned (adoptium-ca-certificates regenerates it), so `keytool -cacerts` imports need sudo.
 # hadolint ignore=DL3008
@@ -515,17 +534,17 @@ RUN curl -fsSL https://packages.adoptium.net/artifactory/api/gpg/key/public | gp
     && for n in 8 11 17 21 25; do chown -R 1001:1001 "$(readlink -f "/usr/lib/jvm/temurin-${n}-jdk-amd64")" || exit 1; done \
     && rm -rf /var/lib/apt/lists/*
 
-# Java toolcache (as ubuntu-latest's install-java-tools.sh): Java_Temurin-Hotspot_jdk/<semver>/x64 links
+# Java toolcache (as GitHub's ubuntu-24.04 install-java-tools.sh): Java_Temurin-Hotspot_jdk/<semver>/x64 links
 # each installed JDK + an x64.complete marker, so actions/setup-java (distribution: temurin) gets a
 # cache hit. The version is read from the JDK's release file, normalised to semver like upstream.
 RUN for n in 8 11 17 21 25; do \
       jdk="/usr/lib/jvm/temurin-${n}-jdk-amd64"; \
       v="$(grep '^SEMANTIC' "${jdk}/release" | cut -d= -f2 | tr -d '"' | tr '+' '-')"; \
       if [ -z "$v" ]; then v="$("${jdk}/bin/java" -fullversion 2>&1 | tr -d '"' | tr '+' '-' | awk '{print $4}')"; fi; \
-      if echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+'; then v="$(echo "$v" | sed -E 's/\.[0-9]+-/-/')"; fi; \
-      if echo "$v" | grep -Eq '^[0-9]+-'; then v="$(echo "$v" | sed -E 's/-/.0-/')"; fi; \
-      if echo "$v" | grep -Eq '^[0-9]+\.[0-9]+-'; then v="$(echo "$v" | sed -E 's/-/.0-/')"; fi; \
-      echo "$v" | grep -Eq "^${n}\.[0-9]+\.[0-9]+-[0-9]+" || { echo "bad Java ${n} version: '${v}'" >&2; exit 1; }; \
+      if grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' <<< "$v"; then v="$(echo "$v" | sed -E 's/\.[0-9]+-/-/')"; fi; \
+      if grep -Eq '^[0-9]+-' <<< "$v"; then v="$(echo "$v" | sed -E 's/-/.0-/')"; fi; \
+      if grep -Eq '^[0-9]+\.[0-9]+-' <<< "$v"; then v="$(echo "$v" | sed -E 's/-/.0-/')"; fi; \
+      grep -Eq "^${n}\.[0-9]+\.[0-9]+-[0-9]+" <<< "$v" || { echo "bad Java ${n} version: '${v}'" >&2; exit 1; }; \
       d="/opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/${v}"; \
       mkdir -p "$d" && ln -s "$jdk" "$d/x64" && touch "$d/x64.complete" || exit 1; \
     done \
@@ -538,7 +557,7 @@ ENV JAVA_HOME=/usr/lib/jvm/temurin-17-jdk-amd64 \
     JAVA_HOME_25_X64=/usr/lib/jvm/temurin-25-jdk-amd64
 
 # Databases: PostgreSQL 16 (PGDG repo) + MySQL 8.0 (Ubuntu) — clients and servers (parity). Neither
-# server runs by default. MySQL root gets ubuntu-latest's documented password ("root", install-mysql.sh)
+# server runs by default. MySQL root gets GitHub's ubuntu-24.04 documented password ("root", install-mysql.sh)
 # via a debconf preseed, applied by the package while it initialises the data dir (no server needed).
 # The postinst leaves /run/mysqld at 0700 (a systemd host recreates it at boot; a container image
 # keeps it), which locks non-root clients out of the socket — reset it to the init script's 0755.
@@ -560,7 +579,8 @@ RUN debconf-set-selections /tmp/mysql.preseed \
     && rm -rf /var/lib/apt/lists/*
 
 # Google Chrome + matching ChromeDriver (Chrome for Testing). Chrome floats to latest stable (apt);
-# the driver is fetched to match the installed full version.
+# the driver is the latest patch of the installed MAJOR.MINOR.BUILD, as GitHub's install-google-chrome.sh
+# does: Chrome for Testing does not publish every apt patch (159.0.8154.58 shipped without a driver).
 # hadolint ignore=DL3008
 RUN curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /etc/apt/keyrings/google-chrome.gpg \
     && chmod a+r /etc/apt/keyrings/google-chrome.gpg \
@@ -568,15 +588,17 @@ RUN curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor
        > /etc/apt/sources.list.d/google-chrome.list \
     && apt-get-update-retry \
     && apt-get install -y --no-install-recommends google-chrome-stable \
-    && CHROME_VER="$(google-chrome-stable --version | grep -oE '[0-9]+(\.[0-9]+){3}')" \
-    && curl -fsSL "https://storage.googleapis.com/chrome-for-testing-public/${CHROME_VER}/linux64/chromedriver-linux64.zip" -o /tmp/chromedriver.zip \
+    && CHROME_BUILD="$(google-chrome-stable --product-version)" && CHROME_BUILD="${CHROME_BUILD%.*}" \
+    && DRIVER_URL="$(curl -fsSL https://googlechromelabs.github.io/chrome-for-testing/latest-patch-versions-per-build-with-downloads.json \
+         | jq -er --arg b "$CHROME_BUILD" '.builds[$b].downloads.chromedriver[] | select(.platform == "linux64") | .url')" \
+    && curl -fsSL "$DRIVER_URL" -o /tmp/chromedriver.zip \
     && unzip -q /tmp/chromedriver.zip -d /tmp \
     && mkdir -p /usr/local/share/chromedriver-linux64 \
     && install -m 0755 /tmp/chromedriver-linux64/chromedriver /usr/local/share/chromedriver-linux64/chromedriver \
     && ln -s /usr/local/share/chromedriver-linux64/chromedriver /usr/local/bin/chromedriver \
     && rm -rf /tmp/chromedriver.zip /tmp/chromedriver-linux64 /var/lib/apt/lists/*
 
-# Chromium snapshot into /usr/local/share/chromium + chromium/chromium-browser links (as ubuntu-latest).
+# Chromium snapshot into /usr/local/share/chromium + chromium/chromium-browser links (as GitHub's ubuntu-24.04 image).
 RUN curl -fsSL "https://www.googleapis.com/download/storage/v1/b/chromium-browser-snapshots/o/Linux_x64%2F${CHROMIUM_REVISION}%2Fchrome-linux.zip?alt=media" -o /tmp/chromium.zip \
     && echo "${CHROMIUM_SHA256}  /tmp/chromium.zip" | sha256sum -c - \
     && mkdir -p /usr/local/share/chromium \
@@ -645,10 +667,10 @@ RUN curl -fsSL "https://github.com/kubernetes-sigs/kustomize/releases/download/k
     && rm -rf /tmp/kustomize.tgz /tmp/packer.zip /tmp/azcopy.tgz "/tmp/azcopy_linux_amd64_${AZCOPY_VERSION}"
 
 # Ansible + yamllint via pipx into the shared $PIPX_HOME/$PIPX_BIN_DIR (/opt/pipx, /opt/pipx_bin — as
-# ubuntu-latest); Newman, Parcel, yarn & co. via npm into the /usr/local prefix; Fastlane via gem.
+# GitHub's ubuntu-24.04); Newman, Parcel, yarn & co. via npm into the /usr/local prefix; Fastlane via gem.
 # The pipx and npm global dirs are handed to runner (uid 1001, created later) in this same layer, so
 # `pipx install` / `npm i -g` work without sudo — chmod 777 as upstream would also open them to others.
-# /usr/local/bin itself is made world-writable (0777, as ubuntu-latest's install-nodejs.sh) so global
+# /usr/local/bin itself is made world-writable (0777, as GitHub's ubuntu-24.04 install-nodejs.sh) so global
 # CLIs can link their bins there. It is first in sudo's secure_path and holds the root-owned systemctl
 # shim, so any uid can plant a command root then runs: acceptable only because runner already has
 # passwordless sudo and the container runs nothing but the job. Directory only (no -R): chmod -R would
@@ -704,7 +726,7 @@ RUN curl -fsSL "https://julialang-s3.julialang.org/bin/linux/x64/${JULIA_VERSION
     && rm -f /tmp/julia.tar.gz /tmp/kotlin.zip
 
 # Swift toolchain (pinned tarball + SHA256) into /opt/swift; bin on PATH and $SWIFT_PATH via ENV; the
-# libsourcekitdInProc.so link in /usr/local/lib is what ubuntu-latest provides for SourceKit-LSP tooling.
+# libsourcekitdInProc.so link in /usr/local/lib is what GitHub's ubuntu-24.04 provides for SourceKit-LSP tooling.
 RUN curl -fsSL "https://download.swift.org/swift-${SWIFT_VERSION}-release/ubuntu2404/swift-${SWIFT_VERSION}-RELEASE/swift-${SWIFT_VERSION}-RELEASE-ubuntu24.04.tar.gz" -o /tmp/swift.tar.gz \
     && echo "${SWIFT_SHA256}  /tmp/swift.tar.gz" | sha256sum -c - \
     && mkdir -p /opt/swift \
@@ -721,12 +743,12 @@ RUN mkdir -p /opt/microsoft/powershell/7 \
     && rm -f /tmp/pwsh.tar.gz \
     && pwsh -NoProfile -Command "Set-PSRepository -Name PSGallery -InstallationPolicy Trusted; \
        Install-Module -Name Az -RequiredVersion 15.6.1 -Scope AllUsers -Force; \
-       Install-Module -Name Microsoft.Graph -RequiredVersion 2.40.0 -Scope AllUsers -Force; \
+       Install-Module -Name Microsoft.Graph -RequiredVersion 2.41.2 -Scope AllUsers -Force; \
        Install-Module -Name Pester -RequiredVersion 5.9.0 -Scope AllUsers -Force; \
        Install-Module -Name PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope AllUsers -Force"
 
-# ghcup's tree is handed to runner (ubuntu-latest makes it world-writable) so `ghcup install` works
-# without sudo; ~/.ghcup links to it (see the user setup below), as on ubuntu-latest.
+# ghcup's tree is handed to runner (GitHub's ubuntu-24.04 makes it world-writable) so `ghcup install` works
+# without sudo; ~/.ghcup links to it (see the user setup below), as on GitHub's ubuntu-24.04 image.
 ENV GHCUP_INSTALL_BASE_PREFIX=/usr/local
 RUN curl -fsSL "https://downloads.haskell.org/ghcup/${GHCUP_VERSION}/x86_64-linux-ghcup-${GHCUP_VERSION}" -o /usr/local/bin/ghcup \
     && echo "${GHCUP_SHA256}  /usr/local/bin/ghcup" | sha256sum -c - \
@@ -739,12 +761,12 @@ RUN curl -fsSL "https://downloads.haskell.org/ghcup/${GHCUP_VERSION}/x86_64-linu
 # .NET SDKs into /usr/share/dotnet — DOTNET_ROOT and actions/setup-dotnet's default Linux install dir,
 # so setup-dotnet finds the preinstalled SDKs and adds new ones next to them (dir owned by runner, uid
 # 1001, in this same layer). /usr/lib/dotnet stays as a compat link. nbgv goes to /etc/skel/.dotnet/tools
-# (copied to ~runner on user creation; on PATH), as ubuntu-latest does with its dotnet tools.
+# (copied to ~runner on user creation; on PATH), as GitHub's ubuntu-24.04 image does with its dotnet tools.
 # The SDK patch list is bumped manually (no Renovate datasource for the exact-patch set).
 RUN curl -fsSL "https://raw.githubusercontent.com/dotnet/install-scripts/${DOTNET_INSTALL_COMMIT}/src/dotnet-install.sh" -o /tmp/dotnet-install.sh \
     && echo "${DOTNET_INSTALL_SHA256}  /tmp/dotnet-install.sh" | sha256sum -c - \
     && chmod +x /tmp/dotnet-install.sh \
-    && for v in 8.0.131 8.0.206 8.0.319 8.0.425 9.0.121 9.0.205 9.0.318 10.0.112 10.0.204 10.0.303 10.0.401; do \
+    && for v in 8.0.134 8.0.206 8.0.319 8.0.428 9.0.124 9.0.205 9.0.321 10.0.116 10.0.204 10.0.303 10.0.405 11.0.101; do \
          /tmp/dotnet-install.sh --version "${v}" --install-dir "${DOTNET_ROOT}" --no-path || exit 1; \
        done \
     && ln -s "${DOTNET_ROOT}/dotnet" /usr/local/bin/dotnet \
@@ -753,9 +775,9 @@ RUN curl -fsSL "https://raw.githubusercontent.com/dotnet/install-scripts/${DOTNE
     && chown -R 1001:1001 "${DOTNET_ROOT}" \
     && rm -rf /tmp/dotnet-install.sh /root/.dotnet /root/.nuget /tmp/NuGetScratch*
 
-# Miniconda (batch install at $CONDA). As on ubuntu-latest, only `conda` itself is linked into
+# Miniconda (batch install at $CONDA). As on GitHub's ubuntu-24.04, only `conda` itself is linked into
 # /usr/bin; $CONDA/bin (its python, pip) stays off PATH so it doesn't shadow the system Python. Owned
-# by runner (ubuntu-latest makes /usr/share world-writable) so conda can update its base without sudo.
+# by runner (GitHub's ubuntu-24.04 makes /usr/share world-writable) so conda can update its base without sudo.
 RUN curl -fsSL "https://repo.anaconda.com/miniconda/Miniconda3-${MINICONDA_VERSION}-Linux-x86_64.sh" -o /tmp/miniconda.sh \
     && echo "${MINICONDA_SHA256}  /tmp/miniconda.sh" | sha256sum -c - \
     && bash /tmp/miniconda.sh -b -p /usr/share/miniconda \
@@ -774,9 +796,9 @@ RUN curl -fsSL "https://github.com/aws/aws-sam-cli/releases/download/v${SAM_VERS
 # docker group pinned to gid 123 — the gid the ARC dind sidecar creates docker.sock with, so the
 # runner user can reach the daemon socket instead of getting permission denied. GID pinned to 1001 too:
 # earlier layers hand dirs (dotnet, npm/pipx globals, toolcache) to 1001:1001 before the user exists.
-# /etc/skel/.config/configstore (as ubuntu-latest) exists for $XDG_CONFIG_HOME tools that expect it.
+# /etc/skel/.config/configstore (as GitHub's ubuntu-24.04 image) exists for $XDG_CONFIG_HOME tools that expect it.
 # The shared tool homes are linked into ~runner through /etc/skel, so tools and scripts that assume
-# their default home dir (~/.cargo, ~/.rustup, ~/.ghcup, ~/.nvm) find them, as on ubuntu-latest.
+# their default home dir (~/.cargo, ~/.rustup, ~/.ghcup, ~/.nvm) find them, as on GitHub's ubuntu-24.04 image.
 RUN mkdir -p /etc/skel/.config/configstore \
     && ln -s /usr/local/cargo /etc/skel/.cargo \
     && ln -s /usr/local/rustup /etc/skel/.rustup \
@@ -809,7 +831,7 @@ RUN RUNNER_ARCH="${TARGETARCH/amd64/x64}" \
        done \
     && chown -R runner:runner /home/runner
 
-# Action archive cache (matches ubuntu-latest install-actions-cache.sh): prebundled action tarballs
+# Action archive cache (matches GitHub's ubuntu-24.04 install-actions-cache.sh): prebundled action tarballs
 # the runner resolves offline via $ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE. Pinned tarball + SHA256.
 RUN mkdir -p /opt/actionarchivecache \
     && curl -fsSL "https://github.com/actions/action-versions/releases/download/v${ACTION_ARCHIVE_CACHE_VERSION}/action-versions.tar.gz" -o /tmp/action-versions.tar.gz \
@@ -830,9 +852,10 @@ RUN PY_ARCH="${TARGETARCH/amd64/x64}" \
          ["${PYTHON_312}"]="${PYTHON_312_SHA256}" \
          ["${PYTHON_313}"]="${PYTHON_313_SHA256}" \
          ["${PYTHON_314}"]="${PYTHON_314_SHA256}" \
+         ["${PYTHON_315}"]="${PYTHON_315_SHA256}" \
        ) \
     && manifest="$(curl -fsSL https://raw.githubusercontent.com/actions/python-versions/main/versions-manifest.json)" \
-    && for v in "${PYTHON_310}" "${PYTHON_311}" "${PYTHON_312}" "${PYTHON_313}" "${PYTHON_314}"; do \
+    && for v in "${PYTHON_310}" "${PYTHON_311}" "${PYTHON_312}" "${PYTHON_313}" "${PYTHON_314}" "${PYTHON_315}"; do \
          echo "== prebake Python ${v} ==" \
          && url="$(printf '%s' "${manifest}" | PY_V="${v}" PY_A="${PY_ARCH}" python3 -c 'import json,os,sys; d=json.load(sys.stdin); print(next(f["download_url"] for r in d if r["version"]==os.environ["PY_V"] for f in r["files"] if f["platform"]=="linux" and f["arch"]==os.environ["PY_A"] and f["platform_version"]=="24.04"))')" \
          && work="/tmp/py-${v}" \
@@ -854,15 +877,16 @@ RUN PY_ARCH="${TARGETARCH/amd64/x64}" \
 
 # Prebake the Go toolcache (matches setup-go): go.dev tarball for the exact version + SHA256, the
 # contents of go/ go into $RUNNER_TOOL_CACHE/go/<v>/x64 + a <v>/x64.complete marker (setup-go layout
-# for the cache hit). The newest version is also symlinked to /usr/local/go and put on PATH as the
-# default `go` (parity with ubuntu-latest, which exposes its newest cached Go) — so tools that assume
+# for the cache hit). 1.26 is also symlinked to /usr/local/go and put on PATH as the default `go`
+# (GitHub's ubuntu-24.04 image likewise exposes a cached Go as its system Go) — so tools that assume
 # a system Go (e.g. pre-commit golang hooks) work without downloading a toolchain.
 RUN GO_ARCH="${TARGETARCH/amd64/x64}" \
     && declare -A GO_SHA=( \
          ["${GO_125}"]="${GO_125_SHA256}" \
          ["${GO_126}"]="${GO_126_SHA256}" \
+         ["${GO_127}"]="${GO_127_SHA256}" \
        ) \
-    && for v in "${GO_125}" "${GO_126}"; do \
+    && for v in "${GO_125}" "${GO_126}" "${GO_127}"; do \
          echo "== prebake Go ${v} ==" \
          && curl -fsSL "https://go.dev/dl/go${v}.linux-amd64.tar.gz" -o "/tmp/go-${v}.tar.gz" \
          && echo "${GO_SHA[${v}]}  /tmp/go-${v}.tar.gz" | sha256sum -c - \
@@ -882,8 +906,9 @@ RUN NODE_ARCH="${TARGETARCH/amd64/x64}" \
     && declare -A NODE_SHA=( \
          ["${NODE_TC_22}"]="${NODE_TC_22_SHA256}" \
          ["${NODE_TC_24}"]="${NODE_TC_24_SHA256}" \
+         ["${NODE_TC_26}"]="${NODE_TC_26_SHA256}" \
        ) \
-    && for v in "${NODE_TC_22}" "${NODE_TC_24}"; do \
+    && for v in "${NODE_TC_22}" "${NODE_TC_24}" "${NODE_TC_26}"; do \
          echo "== prebake Node ${v} ==" \
          && curl -fsSL "https://nodejs.org/dist/v${v}/node-v${v}-linux-x64.tar.gz" -o "/tmp/node-${v}.tar.gz" \
          && echo "${NODE_SHA[${v}]}  /tmp/node-${v}.tar.gz" | sha256sum -c - \
@@ -953,7 +978,7 @@ RUN curl -fsSL "https://github.com/github/codeql-action/releases/download/codeql
     && rm -f /tmp/codeql.tar.gz
 
 # Homebrew (Linux), pinned by git tag and owned by runner (brew refuses to run as root). Off PATH, as
-# on ubuntu-latest: `eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"` enables it.
+# on GitHub's ubuntu-24.04: `eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"` enables it.
 RUN git clone --depth 1 --branch "${HOMEBREW_VERSION}" https://github.com/Homebrew/brew /home/linuxbrew/.linuxbrew/Homebrew \
     && mkdir -p /home/linuxbrew/.linuxbrew/bin \
     && ln -s /home/linuxbrew/.linuxbrew/Homebrew/bin/brew /home/linuxbrew/.linuxbrew/bin/brew \
@@ -969,9 +994,9 @@ RUN git clone --depth 1 --branch "${VCPKG_VERSION}" https://github.com/microsoft
 RUN git clone --depth 1 --branch "v${NVM_VERSION}" https://github.com/nvm-sh/nvm /usr/local/nvm \
     && chown -R runner:runner /usr/local/nvm
 
-# Android SDK + NDK (cmdline-tools pinned + SHA256; full matrix via sdkmanager on Temurin): NDK 27/28/29,
+# Android SDK + NDK (cmdline-tools pinned + SHA256; full matrix via sdkmanager on Temurin): NDK 27/28/29/30,
 # the m2repository/play-services extras, two sdkmanager CMake builds, platform-tools, and every
-# platforms/build-tools >= the pinned minimums (resolved from `sdkmanager --list`, like ubuntu-latest's
+# platforms/build-tools >= the pinned minimums (resolved from `sdkmanager --list`, like GitHub's ubuntu-24.04
 # install-android-sdk.sh). Owned by runner. sdkmanager verifies downloads against Google's signed repo.
 RUN set -euo pipefail; \
     sdk=/usr/local/lib/android/sdk; mgr="$sdk/cmdline-tools/latest/bin/sdkmanager"; \
@@ -984,7 +1009,7 @@ RUN set -euo pipefail; \
     listing="$("$mgr" --sdk_root="$sdk" --list)"; \
     components=( "extras;android;m2repository" "extras;google;m2repository" "extras;google;google_play_services" \
                  "cmake;${ANDROID_CMAKE1_VERSION}" "cmake;${ANDROID_CMAKE2_VERSION}" "platform-tools" \
-                 "ndk;${ANDROID_NDK_VERSION}" "ndk;${ANDROID_NDK_28_VERSION}" "ndk;${ANDROID_NDK_LATEST_VERSION}" ); \
+                 "ndk;${ANDROID_NDK_VERSION}" "ndk;${ANDROID_NDK_28_VERSION}" "ndk;${ANDROID_NDK_29_VERSION}" "ndk;${ANDROID_NDK_LATEST_VERSION}" ); \
     for p in $(printf '%s\n' "$listing" | sed -n '/Available Packages:/,/^$/p' | grep 'platforms;android-[0-9]' | cut -d'|' -f1 | tr -d ' ' | sort -u); do \
       v="$(printf '%s' "$p" | grep -oE '[0-9.]+' | head -n1)"; \
       if [ "$(printf '%s\n%s\n' "${ANDROID_PLATFORM_MIN}" "$v" | sort -V | head -n1)" = "${ANDROID_PLATFORM_MIN}" ]; then components+=("$p"); fi; \
@@ -1000,7 +1025,7 @@ RUN set -euo pipefail; \
 # Rust via pinned rustup-init (not `curl | sh`): tarball + SHA256, then an offline install of the
 # exact toolchain. The default profile installs rustc+cargo+rust-std+rustfmt+clippy. Installed into
 # /usr/local/{rustup,cargo}, owned by runner and linked as ~/.rustup and ~/.cargo: RUSTUP_HOME and
-# CARGO_HOME stay unset, so both resolve to their defaults in the home dir, as on ubuntu-latest.
+# CARGO_HOME stay unset, so both resolve to their defaults in the home dir, as on GitHub's ubuntu-24.04 image.
 RUN curl -fsSL "https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/x86_64-unknown-linux-gnu/rustup-init" -o /tmp/rustup-init \
     && echo "${RUSTUP_SHA256}  /tmp/rustup-init" | sha256sum -c - \
     && chmod +x /tmp/rustup-init \
@@ -1009,7 +1034,7 @@ RUN curl -fsSL "https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/x8
     && rm -f /tmp/rustup-init \
     && chown -R runner:runner /usr/local/rustup /usr/local/cargo
 
-# systemctl shim: the runner is a container without systemd as PID 1, so ubuntu-latest workflows
+# systemctl shim: the runner is a container without systemd as PID 1, so GitHub's ubuntu-24.04 workflows
 # (`sudo systemctl start mysql.service`) would fail. Map the service-control verbs to the SysV
 # `service` scripts; everything else (and any host where systemd is PID 1) goes to the real systemctl.
 # Installed last so no package maintainer script reaches it during the build.
@@ -1049,7 +1074,7 @@ done
 exit "$rc"
 EOF
 
-# Public image metadata in ubuntu-latest's imagedata.json format (configure-image-data.sh) plus a
+# Public image metadata in GitHub's ubuntu-24.04 imagedata.json format (configure-image-data.sh) plus a
 # Runner line. The runner itself only reads .setup_info, which the pod entrypoint writes at runtime
 # and may source from this file; the image deliberately ships no .setup_info.
 ARG IMAGE_VERSION=dev
@@ -1070,7 +1095,7 @@ print(json.dumps([{"group": "Operating System", "detail": os_name}, {"group": "R
 
 # Static OCI metadata; dynamic labels (created/revision/version) are added by CI (docker/metadata-action).
 LABEL org.opencontainers.image.title="runner-ubuntu-24.04" \
-      org.opencontainers.image.description="Ubuntu 24.04 GitHub Actions runner image for tempus.build (ARC gha-runner-scale-set) — full ubuntu-latest toolset parity: languages + offline toolcaches, DevOps/cloud/Kubernetes CLIs, databases, browsers + drivers, and Android SDK/NDK" \
+      org.opencontainers.image.description="Ubuntu 24.04 GitHub Actions runner image for tempus.build (ARC gha-runner-scale-set) — full GitHub-hosted ubuntu-24.04 toolset parity: languages + offline toolcaches, DevOps/cloud/Kubernetes CLIs, databases, browsers + drivers, and Android SDK/NDK" \
       org.opencontainers.image.source="https://github.com/tempusbuild/runner-images" \
       org.opencontainers.image.documentation="https://github.com/tempusbuild/runner-images/blob/main/ubuntu-24.04/README.md" \
       org.opencontainers.image.url="https://tempus.build" \
@@ -1078,12 +1103,12 @@ LABEL org.opencontainers.image.title="runner-ubuntu-24.04" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.base.name="docker.io/library/ubuntu:24.04"
 
-# ImageVersion rolls with each build (vYYYYMMDD in CI, dev locally), as on ubuntu-latest.
-# Per-user config dir (as ubuntu-latest); set last so root build steps never write into ~runner.
+# ImageVersion rolls with each build (vYYYYMMDD in CI, dev locally), as on GitHub's ubuntu-24.04 image.
+# Per-user config dir (as GitHub's ubuntu-24.04 image); set last so root build steps never write into ~runner.
 ENV ImageVersion=${IMAGE_VERSION} \
     XDG_CONFIG_HOME=/home/runner/.config
 
-# Leave the system as ubuntu-latest does:
+# Leave the system as GitHub's ubuntu-24.04 image does:
 # - apt sources: the Ubuntu archive plus Microsoft's prod repo (install-ms-repos.sh). The other vendor
 #   repos used at build time are dropped (keyrings stay, so a workflow can re-add one), together with
 #   the Chrome/Edge cron jobs that would re-create theirs;
@@ -1094,7 +1119,16 @@ ENV ImageVersion=${IMAGE_VERSION} \
 # - /etc/environment mirrors the image ENV, so sudo and login sessions get it through pam_env. It is an
 #   allowlist of the names declared with ENV in this Dockerfile (comment lines dropped first, as BuildKit
 #   does inside continuations), because a RUN also sees build ARGs and builder-injected variables
-#   (proxies, OTEL_*/TRACEPARENT tracing), none of which belong in the image.
+#   (proxies, OTEL_*/TRACEPARENT tracing), none of which belong in the image;
+# - the runtime apt client settings of configure-apt.sh (phased updates included, no proxy caching or
+#   pipelining, 1 retry with 15s timeouts, no DEP-11 metadata) are written only after the last build
+#   `apt-get update`, so they change workflow behaviour, not the build;
+# - nofile/stack limits and pam_limits as configure-limits.sh (they apply to sudo/login sessions; the
+#   container's own ulimits come from the runtime);
+# - /opt and /usr/share writable by any user, as configure-system.sh, but not recursively: the trees
+#   installed into them keep their owners and modes.
+# - /etc/machine-id emptied (systemd's postinst generates one at install): every runner from a public
+#   image must not share an ID; empty is the base image's state.
 RUN --mount=type=bind,source=Dockerfile,target=/tmp/Dockerfile \
     find /etc/apt/sources.list.d -mindepth 1 ! -name ubuntu.sources -delete \
     && rm -f /etc/cron.daily/google-chrome* /etc/cron.daily/microsoft-edge* \
@@ -1113,7 +1147,16 @@ env = {k: os.environ[k] for k in names}; \
 bad = [k for k, v in env.items() if "\n" in v or v[:1] in (chr(34), chr(39)) or v.endswith(chr(92))]; \
 assert not bad, bad; \
 print("".join(k + "=" + v + "\n" for k, v in sorted(env.items())), end="")' > /etc/environment \
-    && chmod 0644 /etc/environment
+    && chmod 0644 /etc/environment \
+    && printf 'Acquire::Retries "1";\nAcquire::http::Timeout "15";\nAcquire::https::Timeout "15";\n' > /etc/apt/apt.conf.d/zz-retries \
+    && printf 'APT::Get::Always-Include-Phased-Updates "true";\n' > /etc/apt/apt.conf.d/99-phased-updates \
+    && printf 'Acquire::IndexTargets::deb::DEP-11::DefaultEnabled "false";\n' > /etc/apt/apt.conf.d/90-index-targets \
+    && printf 'Acquire::http::Pipeline-Depth 0;\nAcquire::http::No-Cache true;\nAcquire::https::Pipeline-Depth 0;\nAcquire::https::No-Cache true;\nAcquire::BrokenProxy true;\n' > /etc/apt/apt.conf.d/99bad_proxy \
+    && printf 'session required pam_limits.so\n' | tee -a /etc/pam.d/common-session >> /etc/pam.d/common-session-noninteractive \
+    && printf '* soft nofile 65536\n* hard nofile 65536\n* soft stack 16384\n* hard stack 16384\n' >> /etc/security/limits.conf \
+    && chmod 0777 /opt /usr/share \
+    && : > /etc/machine-id && rm -f /var/lib/dbus/machine-id \
+    && rm -f /root/.curlrc
 
 USER 1001
 

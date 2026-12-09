@@ -12,4 +12,6 @@ for tool in ca-certificates curl git jq sudo tar; do
   esac
   echo "ok: $tool"
 done
+# The build-time /root/.curlrc (retries) must not ship in the image.
+sudo test ! -e /root/.curlrc || { echo "build-time /root/.curlrc left in the image" >&2; exit 1; }
 echo "OK: minimal base tools present"

@@ -1,12 +1,12 @@
-# syntax=docker/dockerfile:1@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 # Minimal Ubuntu 24.04 runner image: just runner-agent + base (no Node/Docker CLI).
 # For workflows that need no toolchain — faster to pull, smaller surface.
 # Base pinned by digest; bumped on weekly rebuild.
-FROM ubuntu:24.04@sha256:534baea6a22c03a63003dbc8dbe78fe34bc0d7e595d9a9dc9834884ff530eb55
+FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
 
-ARG RUNNER_VERSION=2.338.0
+ARG RUNNER_VERSION=2.338.2
 # SHA256 of the linux-x64 runner tarball (from release notes). Verify on bump. x64-specific.
-ARG RUNNER_SHA256=af4b794c1bc41d73d40535e3fe092a39f9679cd8d965954c2aca25a05ca41d32
+ARG RUNNER_SHA256=baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40
 ARG TARGETARCH=amd64
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -32,8 +32,20 @@ done
 exit 1
 EOF
 
+# Build-time only: every curl retries transient network and TLS failures (one dropped connection
+# would otherwise fail a long build). Removed in the last layer, so workflows see curl's defaults.
+COPY <<'EOF' /root/.curlrc
+--retry 5
+--retry-all-errors
+--retry-delay 3
+--connect-timeout 30
+EOF
+
+# The base image's pending security updates go in first (as the full image does), so the trivy gate
+# does not trip on fixed CVEs in packages the digest still carries.
 # hadolint ignore=DL3008
 RUN apt-get-update-retry \
+    && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends ca-certificates curl git jq sudo tar \
     && rm -rf /var/lib/apt/lists/*
 
@@ -56,7 +68,8 @@ RUN RUNNER_ARCH="${TARGETARCH/amd64/x64}" \
          rm -rf "${d}lib/node_modules/npm" "${d}lib/node_modules/corepack" \
                 "${d}bin/npm" "${d}bin/npx" "${d}bin/corepack"; \
        done \
-    && chown -R runner:runner /home/runner
+    && chown -R runner:runner /home/runner \
+    && rm -f /root/.curlrc
 
 # Static OCI metadata; dynamic labels (created/revision/version) are added by CI (docker/metadata-action).
 LABEL org.opencontainers.image.title="runner-ubuntu-24.04-minimal" \

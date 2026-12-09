@@ -2,7 +2,7 @@
 set -euo pipefail
 fails=0
 
-# systemctl shim: no systemd as PID 1 in the container, so ubuntu-latest style
+# systemctl shim: no systemd as PID 1 in the container, so GitHub's ubuntu-24.04 style
 # `sudo systemctl start <svc>` is mapped onto the SysV service scripts.
 [ "$(command -v systemctl)" = /usr/local/bin/systemctl ] || { echo "systemctl shim not first on PATH" >&2; fails=$((fails+1)); }
 
@@ -17,7 +17,7 @@ wait_for() {
   return 1
 }
 
-# MySQL: ubuntu-latest's documented root/root credentials.
+# MySQL: GitHub's ubuntu-24.04 documented root/root credentials.
 if sudo systemctl start mysql.service && wait_for mysql -uroot -proot -e 'SELECT 1'; then
   echo "ok: mysql started via systemctl, root/root login"
 else
