@@ -132,6 +132,10 @@ firefox --version >/dev/null || { echo "firefox fails to launch" >&2; fails=$((f
 for d in chromedriver msedgedriver geckodriver; do
   "$d" --version >/dev/null || { echo "$d fails to launch" >&2; fails=$((fails+1)); }
 done
+# chromedriver matches Chrome's MAJOR.MINOR.BUILD (its patch may be newer: Chrome for Testing skips some).
+chrome_build="$(google-chrome-stable --product-version)"; chrome_build="${chrome_build%.*}"
+grep -qF "ChromeDriver ${chrome_build}." <<< "$(chromedriver --version)" \
+  || { echo "chromedriver $(chromedriver --version) does not match Chrome build ${chrome_build}" >&2; fails=$((fails+1)); }
 [ -f "${SELENIUM_JAR_PATH:-/usr/share/java/selenium-server.jar}" ] || { echo "MISSING selenium jar at ${SELENIUM_JAR_PATH:-?}" >&2; fails=$((fails+1)); }
 # Driver env vars must point at a dir containing the driver (parity with GitHub-hosted ubuntu-24.04).
 [ -x "${CHROMEWEBDRIVER}/chromedriver" ] || { echo "CHROMEWEBDRIVER bad: ${CHROMEWEBDRIVER:-unset}" >&2; fails=$((fails+1)); }

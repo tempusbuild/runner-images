@@ -570,7 +570,8 @@ RUN debconf-set-selections /tmp/mysql.preseed \
     && rm -rf /var/lib/apt/lists/*
 
 # Google Chrome + matching ChromeDriver (Chrome for Testing). Chrome floats to latest stable (apt);
-# the driver is fetched to match the installed full version.
+# the driver is the latest patch of the installed MAJOR.MINOR.BUILD, as GitHub's install-google-chrome.sh
+# does: Chrome for Testing does not publish every apt patch (159.0.8154.58 shipped without a driver).
 # hadolint ignore=DL3008
 RUN curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /etc/apt/keyrings/google-chrome.gpg \
     && chmod a+r /etc/apt/keyrings/google-chrome.gpg \
@@ -578,8 +579,10 @@ RUN curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor
        > /etc/apt/sources.list.d/google-chrome.list \
     && apt-get-update-retry \
     && apt-get install -y --no-install-recommends google-chrome-stable \
-    && CHROME_VER="$(google-chrome-stable --version | grep -oE '[0-9]+(\.[0-9]+){3}')" \
-    && curl -fsSL "https://storage.googleapis.com/chrome-for-testing-public/${CHROME_VER}/linux64/chromedriver-linux64.zip" -o /tmp/chromedriver.zip \
+    && CHROME_BUILD="$(google-chrome-stable --product-version)" && CHROME_BUILD="${CHROME_BUILD%.*}" \
+    && DRIVER_URL="$(curl -fsSL https://googlechromelabs.github.io/chrome-for-testing/latest-patch-versions-per-build-with-downloads.json \
+         | jq -er --arg b "$CHROME_BUILD" '.builds[$b].downloads.chromedriver[] | select(.platform == "linux64") | .url')" \
+    && curl -fsSL "$DRIVER_URL" -o /tmp/chromedriver.zip \
     && unzip -q /tmp/chromedriver.zip -d /tmp \
     && mkdir -p /usr/local/share/chromedriver-linux64 \
     && install -m 0755 /tmp/chromedriver-linux64/chromedriver /usr/local/share/chromedriver-linux64/chromedriver \
