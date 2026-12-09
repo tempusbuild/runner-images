@@ -223,8 +223,10 @@ ARG DOTNET_INSTALL_SHA256=082f7685e156738a1b2e2ed8381a621870d4ce8e8c59278034556f
 
 # Android SDK (cmdline-tools pinned + SHA256); NDK versions match the ANDROID_NDK* env below.
 # Manually bumped (no clean Renovate datasource): cmdline-tools build id, NDK/build-tools/platform.
-ARG ANDROID_CMDLINE_VERSION=17093898
-ARG ANDROID_CMDLINE_SHA256=c71a5ad028f8cd0ed744b0876beb0007f93d082a7ba3e215685bb2b6420da9d3
+# cmdline-tools held at 12.0, the version GitHub's ubuntu-24.04 ships: from 24.0 sdkmanager is a deprecated
+# wrapper over the Android CLI, which changes the `--list` format parsed below and sends usage metrics by default.
+ARG ANDROID_CMDLINE_VERSION=11076708
+ARG ANDROID_CMDLINE_SHA256=2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258
 ARG ANDROID_NDK_VERSION=27.3.13750724
 ARG ANDROID_NDK_28_VERSION=28.2.13676358
 ARG ANDROID_NDK_29_VERSION=29.0.14206865
@@ -998,6 +1000,9 @@ RUN git clone --depth 1 --branch "v${NVM_VERSION}" https://github.com/nvm-sh/nvm
 # the m2repository/play-services extras, two sdkmanager CMake builds, platform-tools, and every
 # platforms/build-tools >= the pinned minimums (resolved from `sdkmanager --list`, like GitHub's ubuntu-24.04
 # install-android-sdk.sh). Owned by runner. sdkmanager verifies downloads against Google's signed repo.
+# The parsed matrix is checked before installing, so a listing format change fails here, not in the smoke
+# tests an hour later. sdkmanager (Java) ignores .curlrc and has no retry: re-running it installs only what is
+# still missing, so the install is retried as a whole.
 RUN set -euo pipefail; \
     sdk=/usr/local/lib/android/sdk; mgr="$sdk/cmdline-tools/latest/bin/sdkmanager"; \
     mkdir -p "$sdk/cmdline-tools"; \
@@ -1018,7 +1023,14 @@ RUN set -euo pipefail; \
       v="${b#build-tools;}"; \
       if [ "$(printf '%s\n%s\n' "${ANDROID_BUILD_TOOLS_MIN}" "$v" | sort -V | head -n1)" = "${ANDROID_BUILD_TOOLS_MIN}" ]; then components+=("$b"); fi; \
     done; \
-    echo y | "$mgr" --sdk_root="$sdk" "${components[@]}" >/dev/null; \
+    np="$(printf '%s\n' "${components[@]}" | grep -c '^platforms;')"; nb="$(printf '%s\n' "${components[@]}" | grep -c '^build-tools;')"; \
+    if [ "$np" -lt 4 ] || [ "$nb" -lt 4 ]; then echo "sdkmanager --list parse: ${np} platforms, ${nb} build-tools (expected >=4 each)" >&2; exit 1; fi; \
+    for attempt in 1 2 3; do \
+      echo y | "$mgr" --sdk_root="$sdk" "${components[@]}" >/dev/null && break; \
+      [ "$attempt" -lt 3 ] || { echo "sdkmanager install failed after 3 attempts" >&2; exit 1; }; \
+      echo "sdkmanager install failed (attempt ${attempt}/3), retrying in 20s" >&2; sleep 20; \
+    done; \
+    for c in "${components[@]}"; do [ -d "$sdk/${c//;//}" ] || { echo "missing after install: $c" >&2; exit 1; }; done; \
     rm -rf /tmp/cmdtools.zip /tmp/cmdtools; \
     chown -R runner:runner /usr/local/lib/android
 
