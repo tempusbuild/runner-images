@@ -87,5 +87,9 @@ grep -qx '\* hard nofile 65536' /etc/security/limits.conf || fail "limits.conf l
 grep -qx '\* hard stack 16384' /etc/security/limits.conf || fail "limits.conf lacks stack 16384"
 echo "ok: /opt and /usr/share 0777, pam_limits nofile/stack"
 
+# coredumpctl exists, as on GitHub's ubuntu-24.04 image (no dumps in a container: core_pattern belongs to the node kernel).
+coredumpctl --version >/dev/null || fail "coredumpctl missing"
+echo "ok: coredumpctl present"
+
 [ "$fails" -eq 0 ] || { echo "SMOKE FAILURES (system): $fails" >&2; exit 1; }
 echo "OK: system config (apt/dpkg, package lists, /etc/environment, locale, registries, permissions, limits)"

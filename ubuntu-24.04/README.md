@@ -199,9 +199,9 @@ Deliberate exceptions:
   last 10.x release, whose bundled dependencies carry fixed HIGH CVEs. Visible differences: `npm init`
   writes `"type": "commonjs"`, and `npm install` warns about dependency install scripts not covered by
   `allowScripts` (the scripts still run). npm 12, which blocks those scripts by default, is not used.
-- **`systemd-coredump` is NOT installed**: the runner executes as a container under ARC (no `systemd`
-  as PID 1), so it would be inert and only adds `systemd` surface. Everything else in the documented
-  apt set of GitHub's ubuntu-24.04 image is present.
+- **`systemd-coredump` is installed but collects nothing**: core dumps go wherever the node kernel's
+  `kernel.core_pattern` sends them, a host-wide setting a container cannot change, so `coredumpctl`
+  exists (as on GitHub's ubuntu-24.04 image) but reports "No coredumps found".
 - **GitHub Agentic Workflows plumbing is NOT included** (`copilot-cli`, the `awf` agentic-workflow
   firewall): these are GitHub-product-specific agents for the `gh-aw` preview — not general-purpose
   developer tooling, and absent from GitHub's ubuntu-24.04 software report — so they are out of scope for

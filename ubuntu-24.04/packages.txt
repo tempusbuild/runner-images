@@ -17,6 +17,7 @@ sqlite3
 gnupg
 gnupg2
 sudo
+systemd-coredump
 podman
 buildah
 skopeo
