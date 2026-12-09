@@ -310,6 +310,15 @@ done
 exit 1
 EOF
 
+# Build-time only: every curl retries transient network and TLS failures (one dropped connection
+# would otherwise fail a long build). Removed in the last layer, so workflows see curl's defaults.
+COPY <<'EOF' /root/.curlrc
+--retry 5
+--retry-all-errors
+--retry-delay 3
+--connect-timeout 30
+EOF
+
 # DL3008 (apt version pinning) is intentionally ignored on the Node/Docker/gh installs below: the
 # image pulls fresh security patches (weekly rebuild), pinning every version is impractical.
 # Also, as GitHub's ubuntu-24.04 image: libicu70 (pinned deb), clang 18 as the unversioned clang-format/clang-tidy/
@@ -1143,7 +1152,8 @@ print("".join(k + "=" + v + "\n" for k, v in sorted(env.items())), end="")' > /e
     && printf 'Acquire::http::Pipeline-Depth 0;\nAcquire::http::No-Cache true;\nAcquire::https::Pipeline-Depth 0;\nAcquire::https::No-Cache true;\nAcquire::BrokenProxy true;\n' > /etc/apt/apt.conf.d/99bad_proxy \
     && printf 'session required pam_limits.so\n' | tee -a /etc/pam.d/common-session >> /etc/pam.d/common-session-noninteractive \
     && printf '* soft nofile 65536\n* hard nofile 65536\n* soft stack 16384\n* hard stack 16384\n' >> /etc/security/limits.conf \
-    && chmod 0777 /opt /usr/share
+    && chmod 0777 /opt /usr/share \
+    && rm -f /root/.curlrc
 
 USER 1001
 

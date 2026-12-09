@@ -32,6 +32,15 @@ done
 exit 1
 EOF
 
+# Build-time only: every curl retries transient network and TLS failures (one dropped connection
+# would otherwise fail a long build). Removed in the last layer, so workflows see curl's defaults.
+COPY <<'EOF' /root/.curlrc
+--retry 5
+--retry-all-errors
+--retry-delay 3
+--connect-timeout 30
+EOF
+
 # The base image's pending security updates go in first (as the full image does), so the trivy gate
 # does not trip on fixed CVEs in packages the digest still carries.
 # hadolint ignore=DL3008
@@ -59,7 +68,8 @@ RUN RUNNER_ARCH="${TARGETARCH/amd64/x64}" \
          rm -rf "${d}lib/node_modules/npm" "${d}lib/node_modules/corepack" \
                 "${d}bin/npm" "${d}bin/npx" "${d}bin/corepack"; \
        done \
-    && chown -R runner:runner /home/runner
+    && chown -R runner:runner /home/runner \
+    && rm -f /root/.curlrc
 
 # Static OCI metadata; dynamic labels (created/revision/version) are added by CI (docker/metadata-action).
 LABEL org.opencontainers.image.title="runner-ubuntu-24.04-minimal" \

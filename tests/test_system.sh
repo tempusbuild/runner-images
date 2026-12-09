@@ -91,5 +91,8 @@ echo "ok: /opt and /usr/share 0777, pam_limits nofile/stack"
 coredumpctl --version >/dev/null || fail "coredumpctl missing"
 echo "ok: coredumpctl present"
 
+# The build-time /root/.curlrc (retries) must not ship in the image.
+sudo test ! -e /root/.curlrc || fail "build-time /root/.curlrc left in the image"
+
 [ "$fails" -eq 0 ] || { echo "SMOKE FAILURES (system): $fails" >&2; exit 1; }
 echo "OK: system config (apt/dpkg, package lists, /etc/environment, locale, registries, permissions, limits)"
