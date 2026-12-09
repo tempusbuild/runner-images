@@ -1127,6 +1127,8 @@ ENV ImageVersion=${IMAGE_VERSION} \
 #   container's own ulimits come from the runtime);
 # - /opt and /usr/share writable by any user, as configure-system.sh, but not recursively: the trees
 #   installed into them keep their owners and modes.
+# - /etc/machine-id emptied (systemd's postinst generates one at install): every runner from a public
+#   image must not share an ID; empty is the base image's state.
 RUN --mount=type=bind,source=Dockerfile,target=/tmp/Dockerfile \
     find /etc/apt/sources.list.d -mindepth 1 ! -name ubuntu.sources -delete \
     && rm -f /etc/cron.daily/google-chrome* /etc/cron.daily/microsoft-edge* \
@@ -1153,6 +1155,7 @@ print("".join(k + "=" + v + "\n" for k, v in sorted(env.items())), end="")' > /e
     && printf 'session required pam_limits.so\n' | tee -a /etc/pam.d/common-session >> /etc/pam.d/common-session-noninteractive \
     && printf '* soft nofile 65536\n* hard nofile 65536\n* soft stack 16384\n* hard stack 16384\n' >> /etc/security/limits.conf \
     && chmod 0777 /opt /usr/share \
+    && : > /etc/machine-id && rm -f /var/lib/dbus/machine-id \
     && rm -f /root/.curlrc
 
 USER 1001

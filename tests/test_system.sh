@@ -91,6 +91,8 @@ echo "ok: /opt and /usr/share 0777, pam_limits nofile/stack"
 coredumpctl --version >/dev/null || fail "coredumpctl missing"
 echo "ok: coredumpctl present"
 
+# No machine-id is baked into the public image (systemd generates one at install).
+[ ! -s /etc/machine-id ] || fail "/etc/machine-id is not empty"
 # The build-time /root/.curlrc (retries) must not ship in the image.
 sudo test ! -e /root/.curlrc || fail "build-time /root/.curlrc left in the image"
 
