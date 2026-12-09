@@ -10,7 +10,7 @@ permissions: {}
 jobs:
   issue:
     name: Open or update failure issue
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       issues: write   # create/comment the failure issue
     steps:

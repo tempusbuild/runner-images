@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# "Set up job" image info (full image only): /imagegeneration/imagedata.json in the ubuntu-latest
+# "Set up job" image info (full image only): /imagegeneration/imagedata.json in GitHub's ubuntu-24.04
 # format — exactly the OS and Runner Image groups, with the runner line matching the baked agent.
 f=/imagegeneration/imagedata.json
 [ -r "$f" ] || { echo "MISSING/unreadable: $f" >&2; exit 1; }

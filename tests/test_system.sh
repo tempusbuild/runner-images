@@ -3,7 +3,7 @@ set -euo pipefail
 fails=0
 fail() { echo "$1" >&2; fails=$((fails+1)); }
 
-# apt/dpkg defaults as on ubuntu-latest (configure-apt.sh, configure-dpkg.sh).
+# apt/dpkg defaults as on GitHub's ubuntu-24.04 image (configure-apt.sh, configure-dpkg.sh).
 aptconf=$(apt-config dump)
 for line in 'APT::Get::Assume-Yes "true";' 'APT::Get::AutomaticRemove "0";' 'APT::Get::HideAutoRemove "1";' \
             'DPkg::Options:: "--force-confdef";' 'DPkg::Options:: "--force-confold";' \
@@ -68,7 +68,7 @@ grep -qxF 'unqualified-search-registries = ["docker.io", "quay.io"]' /etc/contai
 [ -s /etc/containers/registries.conf.d/shortnames.conf ] || fail "registries.conf.d/shortnames.conf missing"
 echo "ok: containers registries.conf"
 
-# /usr/local/bin is world-writable without +t, as on ubuntu-latest; the shim itself stays root 0755.
+# /usr/local/bin is world-writable without +t, as on GitHub's ubuntu-24.04 image; the shim itself stays root 0755.
 [ "$(stat -c '%U:%G %a' /usr/local/bin)" = "root:root 777" ] || fail "/usr/local/bin: $(stat -c '%U:%G %a' /usr/local/bin)"
 [ "$(stat -c '%U %a' /usr/local/bin/systemctl)" = "root 755" ] || fail "systemctl shim: $(stat -c '%U %a' /usr/local/bin/systemctl)"
 [ "$(stat -c '%u' /usr/local/lib/node_modules)" = 1001 ] || fail "/usr/local/lib/node_modules not owned by runner"

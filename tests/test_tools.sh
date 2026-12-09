@@ -14,24 +14,24 @@ for tool in yq yarn pnpm pipx; do
   echo "ok: $tool"
 done
 
-# Pinned-binary versions must match the Dockerfile pins (parity with ubuntu-latest).
-cmake --version | grep -q '3.31.12' || { echo "cmake != 3.31.12: $(cmake --version | head -1)" >&2; fails=$((fails+1)); }
-cmake4 --version | grep -q '4.4.4' || { echo "cmake4 != 4.4.4: $(cmake4 --version | head -1)" >&2; fails=$((fails+1)); }
-git-lfs version | grep -q '3.8.0' || { echo "git-lfs != 3.8.0: $(git-lfs version)" >&2; fails=$((fails+1)); }
-pipx --version | grep -q '1.16.7' || { echo "pipx != 1.16.7: $(pipx --version)" >&2; fails=$((fails+1)); }
-kubectl version --client 2>/dev/null | grep -q 'v1.37.1' || { echo "kubectl != 1.37.1: $(kubectl version --client 2>/dev/null | head -1)" >&2; fails=$((fails+1)); }
-helm version --short 2>/dev/null | grep -q 'v3.22.0' || { echo "helm != 3.22.0: $(helm version --short 2>/dev/null)" >&2; fails=$((fails+1)); }
+# Pinned-binary versions must match the Dockerfile pins (parity with GitHub-hosted ubuntu-24.04).
+grep -q '3.31.12' <<< "$(cmake --version)" || { echo "cmake != 3.31.12: $(cmake --version | head -1)" >&2; fails=$((fails+1)); }
+grep -q '4.5.1' <<< "$(cmake4 --version)" || { echo "cmake4 != 4.5.1: $(cmake4 --version | head -1)" >&2; fails=$((fails+1)); }
+grep -q '3.8.1' <<< "$(git-lfs version)" || { echo "git-lfs != 3.8.1: $(git-lfs version)" >&2; fails=$((fails+1)); }
+grep -q '1.16.7' <<< "$(pipx --version)" || { echo "pipx != 1.16.7: $(pipx --version)" >&2; fails=$((fails+1)); }
+grep -q 'v1.37.4' <<< "$(kubectl version --client 2>/dev/null)" || { echo "kubectl != 1.37.4: $(kubectl version --client 2>/dev/null | head -1)" >&2; fails=$((fails+1)); }
+grep -q 'v3.22.2' <<< "$(helm version --short 2>/dev/null)" || { echo "helm != 3.22.2: $(helm version --short 2>/dev/null)" >&2; fails=$((fails+1)); }
 echo "ok: cmake/git-lfs/pipx/kubectl/helm at pinned versions"
 
 for cc in gcc-12 gcc-13 gcc-14 g++-12 g++-13 g++-14 clang-16 clang-17 clang-18 \
           clang-format-16 clang-format-17 clang-format-18 clang-tidy-16 clang-tidy-17 clang-tidy-18; do
   command -v "$cc" >/dev/null || { echo "MISSING: $cc" >&2; fails=$((fails+1)); }
 done
-zstd --version | grep -q 'v1.5.7' || { echo "zstd != 1.5.7: $(zstd --version)" >&2; fails=$((fails+1)); }
-if [ "$(command -v ninja)" != /usr/local/bin/ninja ] || ! ninja --version | grep -q '^1\.13\.'; then
+grep -q 'v1.6.0' <<< "$(zstd --version)" || { echo "zstd != 1.6.0: $(zstd --version)" >&2; fails=$((fails+1)); }
+if [ "$(command -v ninja)" != /usr/local/bin/ninja ] || ! grep -q '^1\.13\.' <<< "$(ninja --version)"; then
   echo "ninja not the pinned 1.13.x release: $(command -v ninja) $(ninja --version)" >&2; fails=$((fails+1))
 fi
-echo "ok: gcc 12/13/14, clang 16/17/18, zstd 1.5.7, ninja 1.13"
+echo "ok: gcc 12/13/14, clang 16/17/18, zstd 1.6.0, ninja 1.13"
 
 for tool in bazel bazelisk kind minikube kustomize packer bicep azcopy azcopy10 tofu \
             podman buildah skopeo docker-credential-ecr-login \
@@ -43,7 +43,7 @@ echo "ok: devops tools present (bazel/kind/minikube/kustomize/packer/bicep/azcop
 for tool in vcpkg sam; do
   command -v "$tool" >/dev/null || { echo "MISSING: $tool" >&2; fails=$((fails+1)); }
 done
-# Homebrew is off PATH (as ubuntu-latest) until a job evaluates its shellenv.
+# Homebrew is off PATH (as GitHub's ubuntu-24.04 image) until a job evaluates its shellenv.
 brew_bin=/home/linuxbrew/.linuxbrew/bin/brew
 [ -x "$brew_bin" ] || { echo "MISSING: $brew_bin" >&2; fails=$((fails+1)); }
 command -v brew >/dev/null && { echo "brew unexpectedly on PATH: $(command -v brew)" >&2; fails=$((fails+1)); }
@@ -61,12 +61,12 @@ for tool in mvn gradle ant lerna; do
 done
 echo "ok: maven/gradle/ant/lerna"
 
-# Global npm CLIs (parity with ubuntu-latest's node_modules set).
+# Global npm CLIs (parity with GitHub-hosted ubuntu-24.04's node_modules set).
 for tool in tsc webpack webpack-cli grunt gulp; do
   command -v "$tool" >/dev/null || { echo "MISSING npm global: $tool" >&2; fails=$((fails+1)); }
 done
 # TypeScript 7 runs a native compiler from a platform-specific optional package; -v fails without it.
-tsc -v 2>/dev/null | grep -q '^Version 7\.' || { echo "tsc not runnable or != 7.x: $(tsc -v 2>&1 | head -1)" >&2; fails=$((fails+1)); }
+grep -q '^Version 7\.' <<< "$(tsc -v 2>/dev/null)" || { echo "tsc not runnable or != 7.x: $(tsc -v 2>&1 | head -1)" >&2; fails=$((fails+1)); }
 echo "ok: npm globals (tsc/webpack/webpack-cli/grunt/gulp)"
 
 # Misc tools (Pulumi, n, nvm, git-ftp, Sphinx search); the PHP stack is covered by test_php.sh.
@@ -92,18 +92,18 @@ for tool in sdkmanager adb; do
 done
 [ -d "${ANDROID_NDK_HOME}" ] || { echo "MISSING NDK at ${ANDROID_NDK_HOME:-unset}" >&2; fails=$((fails+1)); }
 [ -d "${ANDROID_NDK_LATEST_HOME}" ] || { echo "MISSING NDK latest at ${ANDROID_NDK_LATEST_HOME:-unset}" >&2; fails=$((fails+1)); }
-# Full matrix (parity with ubuntu-latest): 3 NDKs (27/28/29), multiple platforms + build-tools,
+# Full matrix (parity with GitHub's ubuntu-24.04 image): 4 NDKs (27/28/29/30), multiple platforms + build-tools,
 # the m2repository/play-services extras, and the sdkmanager CMake builds — counts, since the exact
 # set tracks whatever was available at build time.
 ah="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-[ "$(find "$ah/ndk" -maxdepth 1 -mindepth 1 -type d 2>/dev/null | wc -l)" -ge 3 ] || { echo "Android: expected >=3 NDKs" >&2; fails=$((fails+1)); }
+[ "$(find "$ah/ndk" -maxdepth 1 -mindepth 1 -type d 2>/dev/null | wc -l)" -ge 4 ] || { echo "Android: expected >=4 NDKs" >&2; fails=$((fails+1)); }
 [ "$(find "$ah/platforms" -maxdepth 1 -mindepth 1 -type d 2>/dev/null | wc -l)" -ge 4 ] || { echo "Android: expected >=4 platforms" >&2; fails=$((fails+1)); }
 [ "$(find "$ah/build-tools" -maxdepth 1 -mindepth 1 -type d 2>/dev/null | wc -l)" -ge 4 ] || { echo "Android: expected >=4 build-tools" >&2; fails=$((fails+1)); }
 [ -d "$ah/cmake" ] || { echo "Android: missing sdkmanager CMake" >&2; fails=$((fails+1)); }
 [ -d "$ah/extras/google/m2repository" ] || { echo "Android: missing google m2repository extra" >&2; fails=$((fails+1)); }
-# Minor/preview platforms (android-NN.N, android-NN.N-betaN) are part of ubuntu-latest's set too.
+# Minor/preview platforms (android-NN.N, android-NN.N-betaN) are part of GitHub's ubuntu-24.04 set too.
 compgen -G "$ah/platforms/android-[0-9]*.[0-9]*" >/dev/null || { echo "Android: no minor platform (android-NN.N) installed" >&2; fails=$((fails+1)); }
-echo "ok: android sdk full matrix (ndk 27/28/29, platforms+build-tools >=34, extras, cmake)"
+echo "ok: android sdk full matrix (ndk 27/28/29/30, platforms+build-tools >=34, extras, cmake)"
 
 for tool in aws az gcloud; do
   command -v "$tool" >/dev/null || { echo "MISSING: $tool" >&2; fails=$((fails+1)); }
@@ -116,8 +116,8 @@ grep -qx azure-devops <<<"$az_ext" || { echo "az extension azure-devops missing"
 echo "ok: az extensions (azure-devops) in a writable AZURE_EXTENSION_DIR"
 
 # Databases: clients on PATH + servers present (PostgreSQL 16, MySQL 8.0).
-psql --version | grep -q ' 16\.' || { echo "psql != 16: $(psql --version)" >&2; fails=$((fails+1)); }
-mysql --version | grep -q '8\.0' || { echo "mysql != 8.0: $(mysql --version)" >&2; fails=$((fails+1)); }
+grep -q ' 16\.' <<< "$(psql --version)" || { echo "psql != 16: $(psql --version)" >&2; fails=$((fails+1)); }
+grep -q '8\.0' <<< "$(mysql --version)" || { echo "mysql != 8.0: $(mysql --version)" >&2; fails=$((fails+1)); }
 [ -x /usr/lib/postgresql/16/bin/postgres ] || { echo "MISSING postgres server" >&2; fails=$((fails+1)); }
 [ -x /usr/sbin/mysqld ] || { echo "MISSING mysqld server" >&2; fails=$((fails+1)); }
 echo "ok: postgresql 16 + mysql 8 (client+server)"
@@ -133,7 +133,7 @@ for d in chromedriver msedgedriver geckodriver; do
   "$d" --version >/dev/null || { echo "$d fails to launch" >&2; fails=$((fails+1)); }
 done
 [ -f "${SELENIUM_JAR_PATH:-/usr/share/java/selenium-server.jar}" ] || { echo "MISSING selenium jar at ${SELENIUM_JAR_PATH:-?}" >&2; fails=$((fails+1)); }
-# Driver env vars must point at a dir containing the driver (parity with ubuntu-latest).
+# Driver env vars must point at a dir containing the driver (parity with GitHub-hosted ubuntu-24.04).
 [ -x "${CHROMEWEBDRIVER}/chromedriver" ] || { echo "CHROMEWEBDRIVER bad: ${CHROMEWEBDRIVER:-unset}" >&2; fails=$((fails+1)); }
 [ -x "${EDGEWEBDRIVER}/msedgedriver" ] || { echo "EDGEWEBDRIVER bad: ${EDGEWEBDRIVER:-unset}" >&2; fails=$((fails+1)); }
 [ -x "${GECKOWEBDRIVER}/geckodriver" ] || { echo "GECKOWEBDRIVER bad: ${GECKOWEBDRIVER:-unset}" >&2; fails=$((fails+1)); }
@@ -190,7 +190,7 @@ done
 [ -f /usr/share/fonts/truetype/noto/NotoColorEmoji.ttf ] || { echo "MISSING: noto color emoji font" >&2; fails=$((fails+1)); }
 echo "ok: xvfb + network diagnostics + acl/ftp/tk/emoji-font"
 
-# Action archive cache (full image only, parity with ubuntu-latest install-actions-cache.sh):
+# Action archive cache (full image only, parity with GitHub-hosted ubuntu-24.04 install-actions-cache.sh):
 # env var set + prebaked action bundles so the runner resolves the default actions offline.
 [ "${ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE:-}" = /opt/actionarchivecache ] \
   || { echo "ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE unset/wrong: ${ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE:-}" >&2; fails=$((fails+1)); }
@@ -199,8 +199,8 @@ archive_bundles=(/opt/actionarchivecache/actions_cache/*.tar.gz)
 [ "${#archive_bundles[@]}" -gt 0 ] || { echo "action archive cache empty at /opt/actionarchivecache" >&2; fails=$((fails+1)); }
 echo "ok: action archive cache (${#archive_bundles[@]} bundles)"
 
-# ubuntu-latest parity extras.
-yarn --version | grep -qx '1.22.22' || { echo "yarn != 1.22.22: $(yarn --version)" >&2; fails=$((fails+1)); }
+# GitHub-hosted ubuntu-24.04 parity extras.
+grep -qx '1.22.22' <<< "$(yarn --version)" || { echo "yarn != 1.22.22: $(yarn --version)" >&2; fails=$((fails+1)); }
 [ "$(npm config get prefix)" = /usr/local ] || { echo "npm prefix != /usr/local: $(npm config get prefix)" >&2; fails=$((fails+1)); }
 # `npm i -g` as runner without sudo: install a local package offline, run its bin, remove it.
 npmt="$(mktemp -d)"
@@ -220,9 +220,9 @@ rm -rf "$npmt"
 echo "ok: pipx shared home/bin (${PIPX_HOME:-}, ${PIPX_BIN_DIR:-}) writable"
 
 for t in clang-format clang-tidy run-clang-tidy; do
-  readlink -f "$(command -v "$t")" | grep -q -- '-18' || { echo "$t is not clang 18: $(readlink -f "$(command -v "$t")")" >&2; fails=$((fails+1)); }
+  grep -q -- '-18' <<< "$(readlink -f "$(command -v "$t")")" || { echo "$t is not clang 18: $(readlink -f "$(command -v "$t")")" >&2; fails=$((fails+1)); }
 done
-# lldb only for 18: noble's python3-lldb-N packages conflict with each other (ubuntu-latest's
+# lldb only for 18: noble's python3-lldb-N packages conflict with each other (GitHub's ubuntu-24.04
 # sequential installs leave only the last one, 18, too).
 for tool in lldb-18 ld.lld-16 ld.lld-17 ld.lld-18; do
   command -v "$tool" >/dev/null || { echo "MISSING: $tool" >&2; fails=$((fails+1)); }
@@ -230,7 +230,7 @@ done
 echo "ok: clang 18 default for clang-format/clang-tidy/run-clang-tidy; lldb 18; lld 16/17/18"
 
 for pkg in gnupg2 libicu70 ssh ant-optional; do
-  dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q 'install ok installed' || { echo "MISSING package: $pkg" >&2; fails=$((fails+1)); }
+  grep -q 'install ok installed' <<< "$(dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null)" || { echo "MISSING package: $pkg" >&2; fails=$((fails+1)); }
 done
 [ -x /usr/sbin/sshd ] || { echo "MISSING: sshd" >&2; fails=$((fails+1)); }
 compgen -G '/etc/ssh/ssh_host_*_key' >/dev/null && { echo "SSH host private keys baked into the image" >&2; fails=$((fails+1)); }
@@ -239,13 +239,13 @@ echo "ok: gnupg2, libicu70, ssh (no host keys), ant-optional, conda symlink"
 
 grep -q '^github.com ssh-ed25519 ' /etc/ssh/ssh_known_hosts || { echo "MISSING github.com in ssh_known_hosts" >&2; fails=$((fails+1)); }
 grep -q '^ssh.dev.azure.com ssh-rsa ' /etc/ssh/ssh_known_hosts || { echo "MISSING ssh.dev.azure.com in ssh_known_hosts" >&2; fails=$((fails+1)); }
-git config --system --get-all safe.directory | grep -qx '\*' || { echo "git safe.directory=* not set" >&2; fails=$((fails+1)); }
+grep -qx '\*' <<< "$(git config --system --get-all safe.directory)" || { echo "git safe.directory=* not set" >&2; fails=$((fails+1)); }
 echo "ok: system ssh_known_hosts (github.com, ssh.dev.azure.com) + git safe.directory"
 
 [ "$(command -v docker-credential-ecr-login)" = /usr/bin/docker-credential-ecr-login ] \
   || { echo "ecr helper not at /usr/bin: $(command -v docker-credential-ecr-login)" >&2; fails=$((fails+1)); }
-docker-credential-ecr-login version 2>&1 | grep -q '0.12.0' || { echo "ecr helper != 0.12.0: $(docker-credential-ecr-login version 2>&1)" >&2; fails=$((fails+1)); }
-echo "ok: amazon-ecr-credential-helper 0.12.0"
+grep -q '0.13.0' <<< "$(docker-credential-ecr-login version 2>&1)" || { echo "ecr helper != 0.13.0: $(docker-credential-ecr-login version 2>&1)" >&2; fails=$((fails+1)); }
+echo "ok: amazon-ecr-credential-helper 0.13.0"
 
 for b in chromium chromium-browser; do
   [ "$(readlink -f "$(command -v "$b")")" = /usr/local/share/chromium/chrome-linux/chrome ] || { echo "$b link bad" >&2; fails=$((fails+1)); }
@@ -254,8 +254,8 @@ chromium --version >/dev/null || { echo "chromium fails to launch" >&2; fails=$(
 [ -x "${CHROME_BIN:-/nonexistent}" ] || { echo "CHROME_BIN bad: ${CHROME_BIN:-unset}" >&2; fails=$((fails+1)); }
 echo "ok: chromium snapshot + CHROME_BIN"
 
-# Env contract (ubuntu-latest /etc/environment).
-for v in 1_25 1_26; do
+# Env contract (GitHub's ubuntu-24.04 /etc/environment).
+for v in 1_25 1_26 1_27; do
   var="GOROOT_${v}_X64"; [ -x "${!var:-/nonexistent}/bin/go" ] || { echo "$var bad: ${!var:-unset}" >&2; fails=$((fails+1)); }
 done
 [ "${ACCEPT_EULA:-}" = Y ] || { echo "ACCEPT_EULA != Y" >&2; fails=$((fails+1)); }
@@ -269,7 +269,7 @@ done
 compgen -G "${RUNNER_TOOL_CACHE}/CodeQL/*/x64/pinned-version" >/dev/null || { echo "MISSING CodeQL pinned-version marker" >&2; fails=$((fails+1)); }
 echo "ok: env contract (GOROOT_*_X64, ACCEPT_EULA, HOMEBREW_*, SWIFT_PATH, XDG_CONFIG_HOME, bazel fallback) + CodeQL marker"
 
-# Only the Ubuntu archive and Microsoft's prod repo stay configured (as ubuntu-latest); the other
+# Only the Ubuntu archive and Microsoft's prod repo stay configured (as GitHub's ubuntu-24.04 image); the other
 # vendor keyrings remain for re-adding.
 extra_sources=$(find /etc/apt/sources.list.d -mindepth 1 ! -name ubuntu.sources ! -name microsoft-prod.list)
 [ -z "$extra_sources" ] || { echo "third-party apt sources left: ${extra_sources//$'\n'/ }" >&2; fails=$((fails+1)); }

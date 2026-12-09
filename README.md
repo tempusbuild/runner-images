@@ -18,12 +18,13 @@ Public for transparency: you can see exactly what your code runs inside.
 
 ## Images
 
-| Image                  | Label                       | Contents                                                                                                                                                                                                                                                                           |
-| ---------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ubuntu-24.04`         | `tempus-ubuntu-24.04-4core` | runner + full `ubuntu-latest` toolset parity: languages + prebaked toolcaches (Node/Python/Go/Ruby/PyPy), Java/.NET/PHP/Swift/Julia/Kotlin/Haskell, DevOps/cloud/k8s CLIs, databases, browsers + drivers, Android SDK/NDK — see [`ubuntu-24.04/README.md`](ubuntu-24.04/README.md) |
-| `ubuntu-24.04-minimal` | —                           | runner + base (no Node/Docker). Built and tested in CI, **not published yet** — only `ubuntu-24.04` is pushed to ghcr                                                                                                                                                              |
+| Image                  | Label                       | Contents                                                                                                                                                                                                                                                                                        |
+| ---------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ubuntu-24.04`         | `tempus-ubuntu-24.04-4core` | runner + full GitHub-hosted `ubuntu-24.04` toolset parity: languages + prebaked toolcaches (Node/Python/Go/Ruby/PyPy), Java/.NET/PHP/Swift/Julia/Kotlin/Haskell, DevOps/cloud/k8s CLIs, databases, browsers + drivers, Android SDK/NDK — see [`ubuntu-24.04/README.md`](ubuntu-24.04/README.md) |
+| `ubuntu-24.04-minimal` | —                           | runner + base (no Node/Docker). Built and tested in CI, **not published yet** — only `ubuntu-24.04` is pushed to ghcr                                                                                                                                                                           |
 
-`ubuntu-24.04` provides full toolset parity with GitHub's `ubuntu-latest` (Ubuntu 24.04) on the
+`ubuntu-24.04` provides full toolset parity with GitHub's `ubuntu-24.04` image. It tracks that image,
+not `ubuntu-latest`, which GitHub moved to Ubuntu 26.04; a 26.04 image is not offered yet. It runs on the
 standard public-runner shape (4 vCPU / 16 GB). See [`ubuntu-24.04/README.md`](ubuntu-24.04/README.md)
 for the complete inventory and the inclusion policy.
 
