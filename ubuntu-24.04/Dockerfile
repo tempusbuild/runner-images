@@ -103,7 +103,7 @@ ARG CMAKE4_SHA256=83b71181fb62b4fe8f26067a9321448572e7a43bd04ff6c7f54a24c33698f1
 ARG GITLFS_VERSION=3.8.1
 ARG GITLFS_SHA256=e72cf723a4a660438862282e8aecf3885fc8123e88bfcad534cf6b941a354b75
 # pipx pinned via pip (Ubuntu's apt pipx lags behind GitHub's ubuntu-24.04).
-ARG PIPX_VERSION=1.16.7
+ARG PIPX_VERSION=1.19.4
 
 # zstd built from source + SHA256 (apt zstd lags; upstream ships no prebuilt linux binary).
 ARG ZSTD_VERSION=1.6.0
