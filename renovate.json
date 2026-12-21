@@ -94,19 +94,6 @@
   ],
   "customManagers": [
     {
-      "description": "ARG BUILDX_VERSION in ubuntu-24.04/Dockerfile → docker-buildx-plugin in Docker's apt repo (deb datasource), so only versions packaged for noble are proposed. The bump is gated by tests/contracts/buildx-state.sh (ADR-0076).",
-      "customType": "regex",
-      "managerFilePatterns": [
-        "/(^|/)Dockerfile$/"
-      ],
-      "matchStrings": [
-        "ARG BUILDX_VERSION=(?<currentValue>\\S+)"
-      ],
-      "depNameTemplate": "docker-buildx-plugin",
-      "datasourceTemplate": "deb",
-      "registryUrlTemplate": "https://download.docker.com/linux/ubuntu?suite=noble&components=stable&binaryArch=amd64"
-    },
-    {
       "description": "ARG RUNNER_VERSION in both Dockerfiles → actions/runner releases (github-releases). NOTE: this manager does NOT bump RUNNER_SHA256 — re-verify the hash manually after a version bump.",
       "customType": "regex",
       "managerFilePatterns": ["/(^|/)Dockerfile$/"],
