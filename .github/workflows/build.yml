@@ -34,7 +34,7 @@ jobs:
       id-token: write       # cosign keyless (Fulcio OIDC) + Sigstore attestations
       attestations: write   # GitHub artifact attestations (SBOM + provenance)
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c  # v2.24.1
         with:
           egress-policy: audit   # build an egress baseline first; switch to block once stable
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -55,7 +55,7 @@ jobs:
         with:
           # Pinned explicitly (the installer default lags: v4.1.4 ships v3.1.5, and v3.1.6 fixes four
           # verification advisories); Renovate keeps it current via a custom manager.
-          cosign-release: v3.1.6
+          cosign-release: v3.1.7
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ghcr.io
