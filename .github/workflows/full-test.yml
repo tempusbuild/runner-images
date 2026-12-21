@@ -79,6 +79,20 @@ jobs:
             bash -c 'rc=0; failed=""
               for t in /tests/*.sh; do echo "== $t =="; bash "$t" || { rc=1; failed="$failed $t"; }; done
               [ "$rc" -eq 0 ] || echo "FAILED:$failed"; exit $rc'
+      # The buildx internals persistent BuildKit state relies on (ADR-0076), checked with the image's
+      # buildx. Only that binary (Docker's apt package) runs on the host, under a throwaway config dir:
+      # the image itself never gets the Docker socket.
+      - name: buildx state contract
+        env:
+          IMAGE: tempusbuild/runner-ubuntu-24.04:pr
+        run: |
+          set -euo pipefail
+          cfg="$(mktemp -d)"
+          mkdir "$cfg/cli-plugins"
+          id="$(docker create "$IMAGE")"
+          docker cp "$id:/usr/libexec/docker/cli-plugins/docker-buildx" "$cfg/cli-plugins/docker-buildx"
+          docker rm "$id" >/dev/null
+          DOCKER_CONFIG="$cfg" bash tests/contracts/buildx-state.sh
       # OS-scoped gate (scanners=vuln, vuln-type=os): secrets via gitleaks + Dockle; bundled-tool
       # library CVEs tracked via pinned versions, not gated — full rationale in SECURITY.md.
       - name: Trivy scan

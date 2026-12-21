@@ -16,6 +16,9 @@ ARG NODE_MAJOR=22
 # deps carry fixed HIGH CVEs. Held below 12, which blocks dependency install scripts by default.
 ARG NPM_VERSION=11.21.3
 ARG TARGETARCH=amd64
+# buildx is pinned, not taken as the latest from the Docker apt repo: persistent BuildKit state depends on
+# buildx internals, checked for each version by tests/contracts/buildx-state.sh (ADR-0076).
+ARG BUILDX_VERSION=0.39.1-1~ubuntu.24.04~noble
 # libicu70 from the jammy pool (as GitHub's ubuntu-24.04 configure-dpkg.sh) for prebuilt binaries linked
 # against ICU 70; SHA512 is the one GitHub's ubuntu-24.04 pins.
 ARG LIBICU70_SHA512=a6315482d93606e375c272718d2458870b95e4ed4b672ea8640cf7bc2d2c2f41aea13b798b1e417e1ffc472a90c6aad150d3d293aa9bddec48e39106e4042807
@@ -423,7 +426,7 @@ RUN install -m 0755 -d /etc/apt/keyrings \
     && echo "deb [arch=${TARGETARCH} signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable" \
        > /etc/apt/sources.list.d/docker.list \
     && apt-get-update-retry \
-    && apt-get install -y --no-install-recommends docker-ce-cli docker-buildx-plugin docker-compose-plugin \
+    && apt-get install -y --no-install-recommends docker-ce-cli "docker-buildx-plugin=${BUILDX_VERSION}" docker-compose-plugin \
     && rm -rf /var/lib/apt/lists/*
 
 # GitHub CLI (workflows commonly call `gh`).

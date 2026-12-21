@@ -125,6 +125,21 @@ jobs:
               for t in /tests/*.sh; do echo "== $t =="; bash "$t" || { rc=1; failed="$failed $t"; }; done
               [ "$rc" -eq 0 ] || echo "FAILED:$failed"; exit $rc'
 
+      # The buildx internals persistent BuildKit state relies on (ADR-0076), checked with the image's
+      # buildx. Only that binary (Docker's apt package) runs on the host, under a throwaway config dir:
+      # the image itself never gets the Docker socket in this signing job.
+      - name: buildx state contract (by digest)
+        env:
+          IMAGE: ghcr.io/tempusbuild/runner-ubuntu-24.04@${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          cfg="$(mktemp -d)"
+          mkdir "$cfg/cli-plugins"
+          id="$(docker create "$IMAGE")"
+          docker cp "$id:/usr/libexec/docker/cli-plugins/docker-buildx" "$cfg/cli-plugins/docker-buildx"
+          docker rm "$id" >/dev/null
+          DOCKER_CONFIG="$cfg" bash tests/contracts/buildx-state.sh
+
       # 4) Only after green gates — apply public tags to the same digest (no rebuild), so
       #    consumable tags NEVER point at an image that did not pass.
       - name: Tag scanned digest
